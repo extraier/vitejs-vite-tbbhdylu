@@ -550,7 +550,24 @@ export const acceptHelperInvite = onCall({ cors: true, region: "us-central1" }, 
   // Registered invitees never get a pendingInvites doc. Their invite
   // is helpers/{uid} with status 'invited'. An empty pending query is
   // not "no invite" until that collection is checked too.
-  return acceptHelperDocs(pending.docs, authUid, authEmail);
+  //
+  // 2026-12-07 — email-keyed invites need a verified email. Otherwise
+  // anyone who signs up first with the invitee's address (email +
+  // password sign-up does not verify) inherits the helper perms.
+  // Email-link and Google sign-ins are verified, so the normal flow
+  // is unchanged. helpers/{uid} invites are bound by uid, not email.
+  const emailVerified = req.auth.token.email_verified === true;
+  try {
+    return await acceptHelperDocs(emailVerified ? pending.docs : [], authUid, authEmail);
+  } catch (err) {
+    if (!emailVerified && !pending.empty) {
+      throw new HttpsError(
+        'failed-precondition',
+        '請先驗證你的電郵地址，然後再接受邀請。 (Please verify your email address first, then accept the invite again.)',
+      );
+    }
+    throw err;
+  }
 });
 
 // Shared acceptance body. ownerUid always comes from the document

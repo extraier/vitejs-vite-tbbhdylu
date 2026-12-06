@@ -145,7 +145,14 @@ export function findSeatAssignmentsPath(
   appId: string = FIND_SEAT_APP_ID,
 ): string {
   const base = `artifacts/${appId}/findSeatAssignments/${token}`;
-  return guestId ? `${base}/${guestId}` : base;
+  // Rows live in the `rows` subcollection: `${base}/${guestId}` has an
+  // odd segment count, which Firestore rejects as a document path.
+  return guestId ? `${base}/rows/${guestId}` : base;
+}
+
+/** Collection path of the redacted name rows for one token. */
+export function findSeatRowsPath(token: string, appId: string = FIND_SEAT_APP_ID): string {
+  return `${findSeatAssignmentsPath(token, undefined, appId)}/rows`;
 }
 
 export function seatingPublisherPath(token: string, appId: string = FIND_SEAT_APP_ID): string {

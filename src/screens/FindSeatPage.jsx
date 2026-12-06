@@ -12,7 +12,7 @@ import { db, appId } from '../lib/firebase';
 import {
   validatePublicUrl,
   fetchPublicSnapshot,
-  findSeatAssignmentsPath,
+  findSeatRowsPath,
   matchGuestName,
   readRedactedAssignmentsCache,
   cacheRedactedAssignments,
@@ -93,7 +93,7 @@ function FindSeatPage() {
 
     (async () => {
       try {
-        const snap = await getDocs(collection(db, findSeatAssignmentsPath(token, undefined, appId)));
+        const snap = await getDocs(collection(db, findSeatRowsPath(token, appId)));
         if (cancelled) return;
         const rows = snap.docs.map((d) => {
           const data = d.data() || {};
