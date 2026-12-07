@@ -1,4 +1,24 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Primary buttons: white on rose-500 is about 3.67:1 and white on
+   emerald-500 is about 2.53:1, both under WCAG AA (4.5:1). Darken
+   those fills only. text-rose-500 icons, borders, and /opacity tints
+   stay on the original palette. Unlayered so this wins over Tailwind
+   utilities. :not(:disabled) leaves disabled:bg-slate-300 in place. */
+.bg-rose-500.text-white:not(:disabled) {
+  background-color: #e11d48;
+}
+.bg-rose-500.text-white:hover:not(:disabled) {
+  background-color: #be123c;
+}
+.bg-emerald-500.text-white:not(:disabled),
+.bg-emerald-600.text-white:not(:disabled) {
+  background-color: #047857;
+}
+.bg-emerald-500.text-white:hover:not(:disabled),
+.bg-emerald-600.text-white:hover:not(:disabled) {
+  background-color: #065f46;
+}
 /* 2026-07-21 v0.4.0 — live /vendors subscription, popularity counter, trending strip, infinite scroll */

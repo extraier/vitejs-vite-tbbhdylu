@@ -46,4 +46,19 @@ describe('HelperWaitingScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: /接受邀請並加入/ }));
     expect(onAccept).toHaveBeenCalledTimes(1);
   });
+
+  it('offers a couple an exit from the empty invite screen', () => {
+    const onCreateWedding = vi.fn();
+    render(
+      <HelperWaitingScreen
+        {...base}
+        assignments={[]}
+        onCreateWedding={onCreateWedding}
+      />,
+    );
+    expect(screen.getByText('尚未收到邀請')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '我係新人，建立婚禮' }));
+    expect(onCreateWedding).toHaveBeenCalledTimes(1);
+  });
 });
+

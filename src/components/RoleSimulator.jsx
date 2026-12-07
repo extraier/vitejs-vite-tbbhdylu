@@ -54,7 +54,7 @@ export function RoleSimulator({
       <button
         onClick={() => onSwitch('owner')}
         className={`px-3 py-1 rounded-full ${
-          userRole === 'owner' ? 'bg-rose-500 font-bold' : 'bg-slate-800 hover:bg-slate-700'
+          userRole === 'owner' ? 'bg-rose-500 text-white font-bold' : 'bg-slate-800 hover:bg-slate-700'
         }`}
       >
         👩🏻‍❤️‍👨🏻 主理新人
@@ -81,7 +81,7 @@ export function RoleSimulator({
       <button
         onClick={() => onSwitch('vendor')}
         className={`px-3 py-1 rounded-full ${
-          userRole === 'vendor' ? 'bg-emerald-500 font-bold' : 'bg-slate-800 hover:bg-slate-700'
+          userRole === 'vendor' ? 'bg-emerald-500 text-white font-bold' : 'bg-slate-800 hover:bg-slate-700'
         }`}
       >
         💼 商戶 (Vendor)
@@ -144,7 +144,7 @@ export function RoleSimulator({
             title="商戶檔案管理 (平台管理員)"
             className={`px-3 py-1 rounded-full flex items-center gap-1 ${
               currentView === 'admin-vendors'
-                ? 'bg-emerald-500 font-bold'
+                ? 'bg-emerald-500 text-white font-bold'
                 : 'bg-slate-800 hover:bg-slate-700'
             }`}
           >
@@ -177,7 +177,7 @@ export function RoleSimulator({
             title="收款設定 (PayMe QR + FPS 銀行資料)"
             className={`px-3 py-1 rounded-full flex items-center gap-1 ${
               currentView === 'admin-payment-settings'
-                ? 'bg-emerald-500 font-bold'
+                ? 'bg-emerald-500 text-white font-bold'
                 : 'bg-slate-800 hover:bg-slate-700'
             }`}
           >
@@ -194,7 +194,7 @@ export function RoleSimulator({
             title="CSP 違規報告 (平台管理員)"
             className={`px-3 py-1 rounded-full flex items-center gap-1 ${
               currentView === 'admin-csp-reports'
-                ? 'bg-rose-500 font-bold'
+                ? 'bg-rose-500 text-white font-bold'
                 : 'bg-slate-800 hover:bg-slate-700'
             }`}
           >

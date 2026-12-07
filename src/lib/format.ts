@@ -73,6 +73,31 @@ export function formatVendorPrice(vendor: {
 }
 
 /**
+ * Live preview for the vendor price form. Empty inputs are "not entered",
+ * not $0 — parseFormattedNumber('') is 0, which made the preview read
+ * "HKD $0 - $0" while the max field only showed its placeholder.
+ */
+export function formatVendorPriceDraft(input: {
+  priceMinText?: string | null;
+  priceMaxText?: string | null;
+  openEnded?: boolean;
+  currency?: string;
+}): string {
+  const currency = input.currency || 'HKD';
+  const minDigits = String(input.priceMinText ?? '').replace(/[^0-9]/g, '');
+  const maxDigits = String(input.priceMaxText ?? '').replace(/[^0-9]/g, '');
+  const min = minDigits === '' ? null : parseInt(minDigits, 10);
+  const max = maxDigits === '' ? null : parseInt(maxDigits, 10);
+  if (input.openEnded) {
+    if (min === null || min === 0) return `${currency} 價格另議`;
+    return `${currency} $${formatNumber(min)}+`;
+  }
+  if (max === null && (min === null || min === 0)) return '請輸入最高價';
+  if (max === null) return `${currency} $${formatNumber(min)} 起`;
+  return `${currency} $${formatNumber(min ?? 0)} - $${formatNumber(max)}`;
+}
+
+/**
  * Score a vendor's fit against a couple's task budget.
  *
  * Returns:

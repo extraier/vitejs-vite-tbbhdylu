@@ -72,6 +72,23 @@ describe('LoginScreen entry points', () => {
     expect(window.location.hash).toBe('#signup-as-vendor');
   });
 
+  it('turns the audience pills into real links', () => {
+    const { onVendorSignup } = renderLogin();
+    const couple = screen.getByRole('link', { name: '新人 / 主理' });
+    expect(couple.getAttribute('href')).toBe('#signup');
+    fireEvent.click(couple);
+    expect(screen.getByRole('button', { name: '使用 Google 帳號註冊' })).toBeTruthy();
+
+    const helper = screen.getByRole('link', { name: '兄弟姊妹' });
+    expect(helper.getAttribute('href')).toBe('#for-helpers');
+    expect(document.getElementById('for-helpers')).toBeTruthy();
+
+    const vendor = screen.getByRole('link', { name: '商戶' });
+    expect(vendor.getAttribute('href')).toBe('#signup-as-vendor');
+    fireEvent.click(vendor);
+    expect(onVendorSignup).toHaveBeenCalledTimes(1);
+  });
+
   it('uses sign-up wording on the Google button in couple sign-up mode', () => {
     renderLogin({ defaultMode: 'signup' });
     expect(screen.getByRole('button', { name: '使用 Google 帳號註冊' })).toBeTruthy();

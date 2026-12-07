@@ -198,7 +198,10 @@ export function GuestList({
                       onChange={(e) => onNewGuestFormChange({ ...newGuestForm, name: e.target.value })}
                     />
                     <div className="grid grid-cols-2 gap-3">
+                      <div>
+                      <label htmlFor="new-guest-group" className="block text-xs font-bold text-slate-600 mb-1">組別</label>
                       <select
+                        id="new-guest-group"
                         className="w-full p-2.5 rounded-lg border border-slate-300 outline-none bg-white"
                         value={newGuestForm.group}
                         onChange={(e) => onNewGuestFormChange({ ...newGuestForm, group: e.target.value })}
@@ -211,7 +214,11 @@ export function GuestList({
                         <option>VIP</option>
                         <option>其他</option>
                       </select>
+                      </div>
+                      <div>
+                      <label htmlFor="new-guest-count" className="block text-xs font-bold text-slate-600 mb-1">人數</label>
                       <select
+                        id="new-guest-count"
                         className="w-full p-2.5 rounded-lg border border-slate-300 outline-none bg-white"
                         value={newGuestForm.headCount}
                         onChange={(e) =>
@@ -227,6 +234,7 @@ export function GuestList({
                           </option>
                         ))}
                       </select>
+                      </div>
                     </div>
                     <input
                       type="text"
@@ -268,7 +276,10 @@ export function GuestList({
                       onChange={(e) => onFamilyFormChange({ ...familyForm, email: e.target.value })}
                     />
                     <div className="grid grid-cols-2 gap-3">
+                      <div>
+                      <label htmlFor="new-family-group" className="block text-xs font-bold text-slate-600 mb-1">組別</label>
                       <select
+                        id="new-family-group"
                         className="w-full p-2.5 rounded-lg border border-slate-300 outline-none bg-white"
                         value={familyForm.group}
                         onChange={(e) => onFamilyFormChange({ ...familyForm, group: e.target.value })}
@@ -281,10 +292,11 @@ export function GuestList({
                         <option>VIP</option>
                         <option>其他</option>
                       </select>
+                      </div>
                       <input
                         type="text"
                         placeholder="座位 (選填)"
-                        className="w-full p-2.5 rounded-lg border border-slate-300 outline-none"
+                        className="w-full p-2.5 rounded-lg border border-slate-300 outline-none self-end"
                         value={familyForm.tableNumber}
                         onChange={(e) => onFamilyFormChange({ ...familyForm, tableNumber: e.target.value })}
                       />

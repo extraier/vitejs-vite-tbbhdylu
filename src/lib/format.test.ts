@@ -12,6 +12,7 @@ import {
   parseFormattedNumber,
   formatBudgetString,
   formatVendorPrice,
+  formatVendorPriceDraft,
   budgetFitTier,
   budgetDistance,
 } from './format';
@@ -81,6 +82,41 @@ describe('formatVendorPrice', () => {
     expect(formatVendorPrice({ priceMin: 1000, priceMax: 2000 })).toBe(
       'HKD $1,000 - $2,000',
     );
+  });
+});
+
+describe('formatVendorPriceDraft', () => {
+  it('does not treat an empty max as $0', () => {
+    expect(formatVendorPriceDraft({
+      priceMinText: '$0',
+      priceMaxText: '',
+      currency: 'HKD',
+    })).toBe('請輸入最高價');
+  });
+
+  it('reflects a typed maximum', () => {
+    expect(formatVendorPriceDraft({
+      priceMinText: '$0',
+      priceMaxText: '18,000',
+      currency: 'HKD',
+    })).toBe('HKD $0 - $18,000');
+  });
+
+  it('reflects both ends of the range', () => {
+    expect(formatVendorPriceDraft({
+      priceMinText: '8,000',
+      priceMaxText: '18,000',
+      currency: 'HKD',
+    })).toBe('HKD $8,000 - $18,000');
+  });
+
+  it('formats an open-ended top from the min field', () => {
+    expect(formatVendorPriceDraft({
+      priceMinText: '18,000',
+      priceMaxText: '',
+      openEnded: true,
+      currency: 'HKD',
+    })).toBe('HKD $18,000+');
   });
 });
 

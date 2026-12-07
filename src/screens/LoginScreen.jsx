@@ -1,3 +1,4 @@
+import { markCoupleSignup, clearCoupleSignup } from '../lib/helperEntry';
 import { useState, useEffect } from 'react';
 import { evaluatePassword, PASSWORD_RULES } from '../lib/passwordValidation';
 import { readUiLang, writeUiLang } from '../lib/uiLang';
@@ -48,6 +49,7 @@ const STRINGS = {
     audienceOwner: '新人 / 主理',
     audienceHelper: '兄弟姊妹',
     audienceVendor: '商戶',
+    helperNote: '兄弟姊妹：請用主人邀請你嘅電郵喺上面登入。未收到邀請的話，登入後會見到等待畫面。',
     busyLabel: '處理中...',
     errEmpty: '請填寫電郵及密碼',
     errPasswordRules: '密碼強度不足：請檢查下方規則',
@@ -93,6 +95,7 @@ const STRINGS = {
     audienceOwner: 'Couples',
     audienceHelper: 'Wedding party',
     audienceVendor: 'Vendors',
+    helperNote: 'Wedding party: sign in above with the email on your invite. Without an invite you will see a waiting screen.',
     busyLabel: 'Working...',
     errEmpty: 'Please enter email and password',
     errPasswordRules: 'Password does not meet the rules below',
@@ -159,6 +162,11 @@ export function LoginScreen({ onGoogleLogin, onEmailLogin, onEmailRegister, onPa
     if (defaultMode && mode !== defaultMode) setMode(defaultMode);
   }, [defaultMode]);
 
+  // Sign-up from this screen is the couple path (vendors use their own
+  // card). Invite links (helper / partner) are excluded so an invited
+  // helper is not marked as a couple.
+  const isCoupleSignup = !inviteMessage && !readOnlyEmail;
+
   const submitEmail = async (e) => {
     e.preventDefault();
     setError(null);
@@ -182,9 +190,11 @@ export function LoginScreen({ onGoogleLogin, onEmailLogin, onEmailRegister, onPa
       if (mode === 'signin') {
         await withAuthTimeout(onEmailLogin(email, password));
       } else {
+        if (isCoupleSignup) markCoupleSignup();
         await withAuthTimeout(onEmailRegister(email, password));
       }
     } catch (err) {
+      clearCoupleSignup();
       setError(authErrorMessage(err, lang));
     } finally {
       setBusy(false);
@@ -212,8 +222,10 @@ export function LoginScreen({ onGoogleLogin, onEmailLogin, onEmailRegister, onPa
     setError(null);
     setBusy(true);
     try {
+      if (mode === 'signup' && isCoupleSignup) markCoupleSignup();
       await withAuthTimeout(onGoogleLogin());
     } catch (err) {
+      clearCoupleSignup();
       setError(authErrorMessage(err, lang));
     } finally {
       setBusy(false);
@@ -287,9 +299,32 @@ export function LoginScreen({ onGoogleLogin, onEmailLogin, onEmailRegister, onPa
   };
 
   const audiences = [
-    { icon: Heart, label: t.audienceOwner, color: 'bg-rose-100 text-rose-700' },
-    { icon: Users, label: t.audienceHelper, color: 'bg-indigo-100 text-indigo-700' },
-    { icon: Wallet, label: t.audienceVendor, color: 'bg-emerald-100 text-emerald-700' },
+    {
+      icon: Heart,
+      label: t.audienceOwner,
+      color: 'bg-rose-100 text-rose-700 hover:bg-rose-200',
+      href: '#signup',
+      onClick: () => {
+        setMode('signup');
+        if (window.location.hash !== '#signup') window.location.hash = '#signup';
+      },
+    },
+    {
+      icon: Users,
+      label: t.audienceHelper,
+      color: 'bg-indigo-100 text-indigo-700 hover:bg-indigo-200',
+      href: '#for-helpers',
+    },
+    {
+      icon: Wallet,
+      label: t.audienceVendor,
+      color: 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200',
+      href: '#signup-as-vendor',
+      onClick: (event) => {
+        event.preventDefault();
+        openVendorSignup();
+      },
+    },
   ];
 
   return (
@@ -322,7 +357,7 @@ export function LoginScreen({ onGoogleLogin, onEmailLogin, onEmailRegister, onPa
 
       <div className="max-w-md mx-auto">
         {/* Login card */}
-        <div className="bg-white p-8 md:p-10 rounded-[2rem] shadow-2xl w-full text-center border border-slate-100 relative overflow-hidden animate-in fade-in zoom-in duration-500">
+        <div id="for-couples" className="bg-white p-8 md:p-10 rounded-[2rem] shadow-2xl w-full text-center border border-slate-100 relative overflow-hidden animate-in fade-in zoom-in duration-500">
           <div className="absolute top-0 inset-x-0 h-2 bg-gradient-to-r from-rose-400 to-pink-500"></div>
           <Heart className="w-16 h-16 text-rose-500 fill-rose-500 mx-auto mb-6" />
           <h1 className="text-4xl font-black text-slate-800 tracking-wider mb-2">
@@ -553,6 +588,9 @@ export function LoginScreen({ onGoogleLogin, onEmailLogin, onEmailRegister, onPa
           </div>
 
           <p className="text-xs text-slate-400 mt-5">{t.footer}</p>
+          <p id="for-helpers" className="text-xs text-slate-500 mt-3 leading-relaxed text-left">
+            {t.helperNote}
+          </p>
 
           {/* Guest mode — skip auth, explore the app without an account */}
           {onContinueAsGuest && (
@@ -678,13 +716,15 @@ export function LoginScreen({ onGoogleLogin, onEmailLogin, onEmailRegister, onPa
             {audiences.map((a) => {
               const Icon = a.icon;
               return (
-                <span
+                <a
                   key={a.label}
+                  href={a.href}
+                  onClick={a.onClick}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold ${a.color}`}
                 >
                   <Icon className="w-3 h-3" />
                   {a.label}
-                </span>
+                </a>
               );
             })}
           </div>

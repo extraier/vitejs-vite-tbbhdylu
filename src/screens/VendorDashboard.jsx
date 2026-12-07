@@ -651,7 +651,7 @@ export function VendorDashboard({
                     title="前往原本嘅 heychoices listing"
                   >
                     <Briefcase className="w-4 h-4" />
-                    原本嘅 listing
+                    原本嘅專頁
                   </a>
                 )}
               </div>
@@ -987,7 +987,7 @@ export function VendorDashboard({
       {!loading && (!jobRequests || jobRequests.length === 0) && (
         <div className="bg-white rounded-2xl p-12 text-center border border-slate-200">
           <Inbox className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-          <h3 className="text-lg font-bold text-slate-700 mb-1">暫時未有 job 刊登</h3>
+          <h3 className="text-lg font-bold text-slate-700 mb-1">暫時未有求救刊登</h3>
           <p className="text-sm text-slate-500">
             全港新人嘅急切要求會顯示喺度。稍後返嚟睇睇啦！
           </p>

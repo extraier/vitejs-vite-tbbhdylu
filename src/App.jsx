@@ -36,6 +36,12 @@ import { nextVendorView } from './lib/vendorRoute';
 import { authEntryState, signedInVendorHashTarget } from './lib/authEntry';
 import { captureVendorInvite, pendingInviteRecord } from './lib/vendorInviteLink';
 import { eventsListPending } from './lib/eventsListPending';
+import {
+  shouldHoldForHelperEntry,
+  shouldShowHelperWaitingScreen,
+  readCoupleLobbyChoice,
+  rememberCoupleLobby,
+} from './lib/helperEntry';
 import { legalNoticeKey } from './lib/legalNotice';
 
 // ─── onSnapshot import retention (defensive, no longer load-bearing) ────
@@ -556,6 +562,21 @@ export default function App() {
 
   // Role / view
   const [userRole, setUserRole] = useState(guest.isGuestMode ? 'guest_portal' : 'owner');
+  // Default userRole is 'owner', which is not proof this account owns a
+  // wedding. A new couple sets this when they choose 「我係新人」 so the
+  // uninvited-helper screen does not trap them.
+  const [choseCoupleLobby, setChoseCoupleLobby] = useState(false);
+  useEffect(() => {
+    if (!user?.uid) {
+      setChoseCoupleLobby(false);
+      return;
+    }
+    if (user.isAnonymous) {
+      setChoseCoupleLobby(false);
+      return;
+    }
+    setChoseCoupleLobby(readCoupleLobbyChoice(user.uid));
+  }, [user?.uid, user?.isAnonymous]);
   const [currentView, setCurrentView] = useState(
     guest.isGuestMode ? 'guest-portal' : 'events-dashboard',
   );
@@ -2868,6 +2889,7 @@ export default function App() {
   // ---- Handlers ----
   const handleLogout = async () => {
     await logout();
+    setChoseCoupleLobby(false);
     setCurrentEvent(null);
     setCurrentView('events-dashboard');
   };
@@ -4126,7 +4148,7 @@ export default function App() {
   const submitProposal = (jobId) => {
     const job = (liveJobRequests || []).find((j) => j.id === jobId);
     if (!job) {
-      showToast('❌ 搵唔到呢個 job，可能已經被刪除。');
+      showToast('❌ 搵唔到呢單求救，可能已經被刪除。');
       return;
     }
     setProposalJob(job);
@@ -4231,12 +4253,12 @@ export default function App() {
   }
 
   // ---- Helper waiting screen ----
-  // If the user is signed in (non-anonymous), NOT in guest-mode, and is NOT
-  // an active helper anywhere — show the waiting screen. Owner sees the
-  // normal app because they always have at least one event of their own.
-  // Vendors ALSO skip — they have their own dashboard route; the helper
-  // waiting screen is only for the "signed in but no role assigned yet"
-  // case (typically a couple's friend who got invited but hasn't accepted).
+  // Signed-in accounts with no wedding project, no vendor claim, and no
+  // active helper assignment land here (「尚未收到邀請」). userRole
+  // defaults to 'owner', so that default is not treated as couple
+  // ownership. A new couple can still open 總大堂 from this screen.
+  // Vendors skip — they have their own dashboard. The waiting screen is
+  // for someone who signed in without an invite.
   //
   // 2026-07-15 — admins also skip. Without the !isAdmin gate, an admin
   // user who clicks the 兄弟姊妹 pill (which routes to userRole='reception')
@@ -4246,17 +4268,49 @@ export default function App() {
   //
   // Skip for anonymous users: they'd loop forever waiting for invites that
   // can't exist (no email on file).
-  if (
-    !guest.isGuestMode &&
-    user &&
-    !user.isAnonymous &&
-    user.email &&
-    !helperCtx.loading &&
-    !helperCtx.isHelper &&
-    !isAdmin &&
-    userRole !== 'owner' &&
-    userRole !== 'vendor'
-  ) {
+  let postLoginIntent = null;
+  try {
+    postLoginIntent = sessionStorage.getItem('postLoginIntent');
+  } catch {
+    postLoginIntent = null;
+  }
+  const helperEntry = {
+    isGuestMode: guest.isGuestMode,
+    hasUser: Boolean(user),
+    isAnonymous: Boolean(user?.isAnonymous),
+    hasEmail: Boolean(user?.email),
+    helperLoading: helperCtx.loading,
+    eventsLoading,
+    isActiveHelper: helperCtx.isHelper,
+    assignmentCount: helperCtx.assignments?.length || 0,
+    isAdmin,
+    isVendor,
+    userRole,
+    eventCount: events.length + (deletedEvents?.length || 0),
+    currentEvent: Boolean(currentEvent),
+    currentView,
+    postLoginIntent,
+    partnerInvitePending: Boolean(partnerValidatedToken),
+    choseCoupleLobby,
+  };
+  const openCoupleLobby = () => {
+    rememberCoupleLobby(user?.uid);
+    setChoseCoupleLobby(true);
+    setUserRole('owner');
+    setCurrentEvent(null);
+    setCurrentView('events-dashboard');
+  };
+  // Hold the couple lobby until invites and projects have loaded.
+  // Otherwise an uninvited helper flashes 總大堂, and a real couple
+  // with projects flashes 「尚未收到邀請」.
+  if (shouldHoldForHelperEntry(helperEntry)) {
+    return (
+      <div className="min-h-screen flex items-center justify-center text-slate-500">
+        檢查帳戶中...
+      </div>
+    );
+  }
+  if (shouldShowHelperWaitingScreen(helperEntry)) {
     return (
       <HelperWaitingScreen
         assignments={helperCtx.assignments}
@@ -4264,6 +4318,7 @@ export default function App() {
         error={helperCtx.error}
         onRetry={helperCtx.refresh}
         accepting={helperAccepting}
+        onCreateWedding={openCoupleLobby}
         onAccept={async () => {
           setHelperAccepting(true);
           try {
@@ -4275,7 +4330,7 @@ export default function App() {
             setHelperAccepting(false);
           }
         }}
-        onLogout={logout}
+        onLogout={handleLogout}
       />
     );
   }
@@ -4482,7 +4537,7 @@ export default function App() {
           {currentEvent && (
             <header className="bg-white shadow-sm sticky top-0 z-40 border-b border-slate-200">
               <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div className="flex justify-between items-center py-4 gap-2">
+                <div className="flex flex-wrap items-center gap-2 py-3 sm:py-4">
                   {/* 2026-07-23 — Mobile-friendly header.
                       The logo previously wrapped to 3 lines because the
                       "Save The Day" text was inline with the heart icon
@@ -4506,7 +4561,7 @@ export default function App() {
                       else setCurrentView('couple-checklist');
                     }}
                   />
-                  <div className="flex items-center gap-2 sm:gap-4 min-w-0">
+                  <div className="flex w-full sm:w-auto flex-wrap items-center justify-start sm:justify-end gap-1.5 sm:gap-2 sm:ml-auto min-w-0">
                     {userRole === 'owner' && (
                       <button
                         onClick={() => setShowHelperManager(true)}
@@ -4515,6 +4570,7 @@ export default function App() {
                         aria-label="管理兄弟姊妹"
                       >
                         <Users className="w-4 h-4" />
+                        <span className="sm:hidden">兄弟</span>
                         <span className="hidden sm:inline">兄弟姊妹</span>
                       </button>
                     )}
@@ -4533,6 +4589,7 @@ export default function App() {
                         aria-label="邀請另一半"
                       >
                         <Heart className="w-4 h-4" />
+                        <span className="sm:hidden">另一半</span>
                         <span className="hidden sm:inline">邀請另一半</span>
                       </button>
                     )}
@@ -4555,7 +4612,7 @@ export default function App() {
                         title="切換到助手控制台"
                         aria-label="助手控制台"
                       >
-                        🤝<span className="hidden sm:inline ml-1">助手控制台</span>
+                        🤝<span className="ml-1"><span className="sm:hidden">助手</span><span className="hidden sm:inline">助手控制台</span></span>
                       </button>
                     )}
                     {/* 2026-07-22 — Back-to-總大堂 button. Lives in
@@ -4581,6 +4638,7 @@ export default function App() {
                         aria-label="返回 Save The Day · 總大堂"
                       >
                         <ChevronLeft className="w-4 h-4" />
+                        <span className="sm:hidden">返回</span>
                         <span className="hidden sm:inline">返回總大堂</span>
                       </button>
                     )}
@@ -4605,7 +4663,7 @@ export default function App() {
                         title="嘉賓與座位"
                         aria-label="嘉賓與座位"
                       >
-                        🎟️<span className="hidden sm:inline">嘉賓與座位</span>
+                        🎟️<span className="ml-1"><span className="sm:hidden">嘉賓</span><span className="hidden sm:inline">嘉賓與座位</span></span>
                       </button>
                     )}
                     {/* 2026-08-08 — header buttons moved next to the user
@@ -4697,11 +4755,12 @@ export default function App() {
                           setSelectedInquiry(null);
                           setCurrentView('inbox');
                         }}
-                        className="relative text-slate-600 hover:text-slate-800 p-2 rounded-lg hover:bg-slate-100 transition-colors flex-shrink-0"
+                        className="relative inline-flex items-center gap-1 text-slate-600 hover:text-slate-800 px-2 py-1.5 rounded-lg hover:bg-slate-100 transition-colors flex-shrink-0"
                         title="訊息收件匣"
                         aria-label="訊息收件匣"
                       >
                         <MessageCircle className="w-5 h-5" />
+                        <span className="text-[11px] sm:text-sm leading-none">訊息</span>
                         {totalUnread > 0 && (
                           <span className="absolute -top-0.5 -right-0.5 bg-rose-500 text-white text-[10px] font-black rounded-full px-1.5 py-0.5 min-w-[18px] text-center leading-tight ring-2 ring-white">
                             {totalUnread > 9 ? '9+' : totalUnread}
