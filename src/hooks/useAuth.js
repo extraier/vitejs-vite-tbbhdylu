@@ -123,7 +123,22 @@ function clearStashedReferral() {
  * stash so re-logins don't double-attribute (the CF is idempotent on
  * its side too).
  */
+// 2026-12-07 — Boot (landing shell) and App each mount useAuth, so two
+// onAuthStateChanged listeners can fire for the same sign-in. Share the
+// "guest session accepted" flag and the in-flight referral call at module
+// level so the second instance agrees with the first.
+let anonymousAccepted = false;
+let referralInFlight = null;
+
 async function applyStashedReferral(user) {
+  if (referralInFlight) return referralInFlight;
+  referralInFlight = applyStashedReferralOnce(user).finally(() => {
+    referralInFlight = null;
+  });
+  return referralInFlight;
+}
+
+async function applyStashedReferralOnce(user) {
   const code = readStashedReferral();
   if (!code) return;
   if (!user || user.isAnonymous) return;
@@ -162,7 +177,11 @@ export function useAuth() {
   // Session-only flag: when true, anonymous Firebase users are accepted
   // as the active user. Defaults false so restored anonymous sessions
   // from prior visits don't bypass the login screen.
-  const [allowAnonymous, setAllowAnonymous] = useState(false);
+  const [allowAnonymous, setAllowAnonymousState] = useState(() => anonymousAccepted);
+  const setAllowAnonymous = (value) => {
+    anonymousAccepted = value;
+    setAllowAnonymousState(value);
+  };
   // Set when an invite link is opened without an email we can trust.
   // The login screen asks for the invited address and completes the link.
   const [emailLinkPending, setEmailLinkPending] = useState(false);
