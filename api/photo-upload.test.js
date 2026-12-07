@@ -554,7 +554,7 @@ describe('photo-upload proxy — verifyUploadPreferencesToken', () => {
     const futureExpires = Date.now() + 24 * 60 * 60 * 1000;
     mockState.guestLinks.set(
       `artifacts/savetheday-production/users/${DEFAULT_OWNER_UID}/guestLinks/${guestUid}`,
-      { expiresAt: { toMillis: () => futureExpires } },
+      { expiresAt: { toMillis: () => futureExpires }, eventId: 'ev1', redeemedByUid: guestUid, ownerUid: DEFAULT_OWNER_UID },
     );
     const { res } = await invokeWithPrefsToken({
       prefsToken: undefined,
@@ -562,6 +562,32 @@ describe('photo-upload proxy — verifyUploadPreferencesToken', () => {
     });
     expect(res.statusCode).toBe(200);
   });
+
+  // 2026-12-07 — the proxy now applies the same link checks as
+  // hasValidGuestLink in firestore.rules.
+  for (const [label, extra] of [
+    ['revoked', { revoked: true }],
+    ['for another event', { eventId: 'ev-other' }],
+    ['redeemed by another session', { redeemedByUid: 'someoneElse' }],
+  ]) {
+    it(`rejects a guest caller whose guestLinks doc is ${label}`, async () => {
+      const guestUid = 'guestUidX0000000000000000000';
+      mockState.uidByToken.set('token-guest-x', guestUid);
+      mockState.guestLinks.set(
+        `artifacts/savetheday-production/users/${DEFAULT_OWNER_UID}/guestLinks/${guestUid}`,
+        {
+          expiresAt: { toMillis: () => Date.now() + 86_400_000 },
+          eventId: 'ev1', redeemedByUid: guestUid, ownerUid: DEFAULT_OWNER_UID,
+          ...extra,
+        },
+      );
+      const { res } = await invokeWithPrefsToken({
+        prefsToken: undefined,
+        bearerToken: 'token-guest-x',
+      });
+      expect(res.statusCode).toBe(403);
+    });
+  }
 
   it('rejects a guest caller whose guestLinks doc is expired', async () => {
     const guestUid = 'expiredGuest0000000000000000000';

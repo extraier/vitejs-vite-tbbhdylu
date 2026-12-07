@@ -300,6 +300,19 @@ match /{path=**}/events/{eventId} {
       return ['message'];
     }
 
+    // 2026-12-07 — inquiryId must be the sorted pair that lib/chat.js
+    // inquiryIdFor() builds. Without this, a third party could create
+    // the thread id for a (vendor, couple) pair with themselves as one
+    // party, and the couple's later openInquiry() falls back to an
+    // update on the attacker's thread.
+    function inquiryIdMatchesParties(inquiryId, data) {
+      return data.vendorUid is string && data.coupleUid is string
+        && ((data.vendorUid < data.coupleUid
+              && inquiryId == data.vendorUid + '__' + data.coupleUid)
+          || (data.coupleUid < data.vendorUid
+              && inquiryId == data.coupleUid + '__' + data.vendorUid));
+    }
+
     // 2026-07-26 — Co-owners (couples, business partners). A co-owner
     // gets FULL CRUD on the owner's data, same as the original
     // owner. Implemented by storing a `coOwners: string[]` field on
@@ -453,23 +466,29 @@ match /{path=**}/events/{eventId} {
       return get(/databases/$(database)/documents/artifacts/savetheday-production/users/$(ownerUid)/helpers/$(request.auth.uid));
     }
 
-    function isActiveHelper(ownerUid) {
+    // 2026-12-07 — helper access is scoped to the event the helper
+    // was invited to. helpers/{uid}.eventId is written by inviteHelper
+    // and acceptHelperInvite (required since 2026-08-15). Previously
+    // the eventId was ignored, so a helper for one event could read
+    // every other event of the same owner.
+    function isActiveHelper(ownerUid, eventId) {
       return isSignedIn() &&
         exists(/databases/$(database)/documents/artifacts/savetheday-production/users/$(ownerUid)/helpers/$(request.auth.uid)) &&
-        helperDoc(ownerUid).data.status == 'active';
+        helperDoc(ownerUid).data.status == 'active' &&
+        helperDoc(ownerUid).data.get('eventId', null) == eventId;
     }
 
     // Returns true if the current user is an active helper AND the named
     // permission flag is true on their helpers doc.
-    function hasHelperPerm(ownerUid, perm) {
-      return isActiveHelper(ownerUid) &&
+    function hasHelperPerm(ownerUid, eventId, perm) {
+      return isActiveHelper(ownerUid, eventId) &&
         helperDoc(ownerUid).data.perms[perm] == true;
     }
 
     // A helper is "useful" if they have any view perm. Without at least one,
     // they have no business reading the event doc.
-    function hasAnyHelperViewPerm(ownerUid) {
-      return isActiveHelper(ownerUid) && (
+    function hasAnyHelperViewPerm(ownerUid, eventId) {
+      return isActiveHelper(ownerUid, eventId) && (
         helperDoc(ownerUid).data.perms.canScan == true ||
         helperDoc(ownerUid).data.perms.canViewGuestList == true ||
         helperDoc(ownerUid).data.perms.canViewBudget == true ||
@@ -508,8 +527,8 @@ match /{path=**}/events/{eventId} {
     // distinct, lower-priv operation that's safe for any helper with
     // at least one view perm. Owner/co-owner/hasAnyHelperViewPerm
     // shape matches the existing guests rule.
-    function isHelperOfEvent(ownerUid) {
-      return isActiveHelper(ownerUid) && hasAnyHelperViewPerm(ownerUid);
+    function isHelperOfEvent(ownerUid, eventId) {
+      return isActiveHelper(ownerUid, eventId) && hasAnyHelperViewPerm(ownerUid, eventId);
     }
 
     match /artifacts/{appId} {
@@ -602,7 +621,9 @@ match /{path=**}/events/{eventId} {
       }
 
       match /publicSeating/{token} {
-        allow read: if resource.data.expiresAt is int
+        // get only: the token is the secret. A list would let anyone
+        // enumerate every couple's live seating chart.
+        allow get: if resource.data.expiresAt is int
           && resource.data.expiresAt > request.time.toMillis();
         allow create: if request.auth != null
           && request.resource.data.keys().hasAll(['eventId', 'expiresAt', 'canvas', 'tables'])
@@ -633,7 +654,7 @@ match /{path=**}/events/{eventId} {
       //   Write gate (children): same ownerUid as the parent doc.
       //     We do this client-side via writeBatch in FindSeatSheet.
       match /findSeatAssignments/{token} {
-        allow read: if resource.data.expiresAt is int
+        allow get: if resource.data.expiresAt is int
           && resource.data.expiresAt > request.time.toMillis();
         allow create: if request.auth != null
           && request.resource.data.keys().hasAll(['expiresAt'])
@@ -642,7 +663,10 @@ match /{path=**}/events/{eventId} {
           && get(/databases/$(database)/documents/artifacts/$(appId)/seatingPublishers/$(token)).data.ownerUid == request.auth.uid;
         allow update, delete: if false;
 
-        match /{guestId} {
+        // 2026-12-07 — rows live in a named subcollection. The old
+        // match /{guestId} pointed at a collection path (odd segment
+        // count), so it never matched a document.
+        match /rows/{guestId} {
           allow read: if get(/databases/$(database)/documents/artifacts/$(appId)/findSeatAssignments/$(token)).data.expiresAt is int
             && get(/databases/$(database)/documents/artifacts/$(appId)/findSeatAssignments/$(token)).data.expiresAt > request.time.toMillis();
           allow create: if request.auth != null
@@ -840,7 +864,7 @@ match /{path=**}/events/{eventId} {
             // Same fix applied to /resources/{itemId} below.
             allow read: if (isSignedIn() && resource.data.assignedVendorUid == request.auth.uid)
               || isOwnerOrAnyCoOwner(ownerUid)
-              || hasHelperPerm(ownerUid, 'canViewChecklist');
+              || hasHelperPerm(ownerUid, eventId, 'canViewChecklist');
             allow write: if isOwnerOrAnyCoOwner(ownerUid);
             match /comments/{commentId} {
               // 2026-08-10 — Vendor comment read for /rundown/{entryId}/comments.
@@ -881,7 +905,7 @@ match /{path=**}/events/{eventId} {
               // vendor. The hasAll guard fails closed for legacy rows.
               allow list: if isOwner(ownerUid)
                 || isCoOwnerOfAnyEvent(ownerUid)
-                || hasHelperPerm(ownerUid, 'canViewChecklist')
+                || hasHelperPerm(ownerUid, eventId, 'canViewChecklist')
                 || (isSignedIn()
                   && resource.data.keys().hasAll(['parentAssignedVendorUid'])
                   && resource.data.parentAssignedVendorUid == request.auth.uid);
@@ -892,20 +916,9 @@ match /{path=**}/events/{eventId} {
               // below + ItemComments.jsx). Same for helpers.
               allow get: if isOwner(ownerUid)
                 || isCoOwnerOfAnyEvent(ownerUid)
-                || hasHelperPerm(ownerUid, 'canViewChecklist')
+                || hasHelperPerm(ownerUid, eventId, 'canViewChecklist')
                 || (isSignedIn() && resource.data.parentAssignedVendorUid == request.auth.uid)
-                || (isSignedIn() && resource.data.parentAssignedHelperUid == request.auth.uid && hasHelperPerm(ownerUid, 'canViewChecklist'));
-              // get is evaluated per-doc, so resource.data is bound.
-              // The vendor branch is allowed to read
-              // resource.data.parentAssignedVendorUid because the
-              // comment doc carries that field forward from the parent
-              // rundown entry at write time (see create rule below +
-              // ItemComments.jsx). Same for helpers.
-              allow get: if isOwner(ownerUid)
-                || isCoOwnerOfAnyEvent(ownerUid)
-                || hasHelperPerm(ownerUid, 'canViewChecklist')
-                || (isSignedIn() && resource.data.parentAssignedVendorUid == request.auth.uid)
-                || (isSignedIn() && resource.data.parentAssignedHelperUid == request.auth.uid && hasHelperPerm(ownerUid, 'canViewChecklist'));
+                || (isSignedIn() && resource.data.parentAssignedHelperUid == request.auth.uid && hasHelperPerm(ownerUid, eventId, 'canViewChecklist'));
               // 2026-08-10 — Same root cause + same fix on the create rule.
               // The create rule also called isOwnerOrAnyCoOwner, which
               // has the same vendor-blocked-by-event-doc-access issue.
@@ -944,6 +957,11 @@ match /{path=**}/events/{eventId} {
                   && request.resource.data.text.size() <= 2000
                   && request.resource.data.authorRole in ['owner', 'vendor', 'helper']
                   && request.resource.data.parentAssignedVendorUid == request.auth.uid
+                  // 2026-12-07 — the denormalized field is client
+                  // supplied; confirm it against the parent entry so a
+                  // stranger cannot post into another couple's item.
+                  && exists(/databases/$(database)/documents/artifacts/$(appId)/users/$(ownerUid)/events/$(eventId)/rundown/$(entryId))
+                  && get(/databases/$(database)/documents/artifacts/$(appId)/users/$(ownerUid)/events/$(eventId)/rundown/$(entryId)).data.assignedVendorUid == request.auth.uid
                 )
                 || isOwner(ownerUid)
                 || isCoOwnerOfAnyEvent(ownerUid)
@@ -957,11 +975,11 @@ match /{path=**}/events/{eventId} {
                   && request.resource.data.authorRole in ['owner', 'vendor', 'helper']
                   && (
                     request.resource.data.parentAssignedHelperUid == request.auth.uid
-                      ? hasHelperPerm(ownerUid, 'canViewChecklist')
+                      ? hasHelperPerm(ownerUid, eventId, 'canViewChecklist')
                       // owner-side helper case: parent has no
                       // assignedHelperUid so we still require the
                       // helper-perm check.
-                      : (request.resource.data.parentAssignedHelperUid == null && hasHelperPerm(ownerUid, 'canViewChecklist'))
+                      : (request.resource.data.parentAssignedHelperUid == null && hasHelperPerm(ownerUid, eventId, 'canViewChecklist'))
                   )
                 );
               allow update, delete: if isOwnerOrAnyCoOwner(ownerUid)
@@ -1026,7 +1044,7 @@ match /{path=**}/events/{eventId} {
             // → throw issue applies here.
             allow read: if (isSignedIn() && resource.data.assignedVendorUid == request.auth.uid)
               || isOwnerOrAnyCoOwner(ownerUid)
-              || hasHelperPerm(ownerUid, 'canViewChecklist');
+              || hasHelperPerm(ownerUid, eventId, 'canViewChecklist');
             allow write: if isOwnerOrAnyCoOwner(ownerUid);
             match /comments/{commentId} {
               // Vendor queries are constrained by the denormalized
@@ -1034,15 +1052,15 @@ match /{path=**}/events/{eventId} {
               // signed-in list channel for another owner's comments.
               allow list: if isOwner(ownerUid)
                 || isCoOwnerOfAnyEvent(ownerUid)
-                || hasHelperPerm(ownerUid, 'canViewChecklist')
+                || hasHelperPerm(ownerUid, eventId, 'canViewChecklist')
                 || (isSignedIn()
                   && resource.data.keys().hasAll(['parentAssignedVendorUid'])
                   && resource.data.parentAssignedVendorUid == request.auth.uid);
               allow get: if isOwner(ownerUid)
                 || isCoOwnerOfAnyEvent(ownerUid)
-                || hasHelperPerm(ownerUid, 'canViewChecklist')
+                || hasHelperPerm(ownerUid, eventId, 'canViewChecklist')
                 || (isSignedIn() && resource.data.parentAssignedVendorUid == request.auth.uid)
-                || (isSignedIn() && resource.data.parentAssignedHelperUid == request.auth.uid && hasHelperPerm(ownerUid, 'canViewChecklist'));
+                || (isSignedIn() && resource.data.parentAssignedHelperUid == request.auth.uid && hasHelperPerm(ownerUid, eventId, 'canViewChecklist'));
               allow create: if (
                   isSignedIn()
                   && request.resource.data.authorUid == request.auth.uid
@@ -1052,6 +1070,11 @@ match /{path=**}/events/{eventId} {
                   && request.resource.data.text.size() <= 2000
                   && request.resource.data.authorRole in ['owner', 'vendor', 'helper']
                   && request.resource.data.parentAssignedVendorUid == request.auth.uid
+                  // 2026-12-07 — the denormalized field is client
+                  // supplied; confirm it against the parent entry so a
+                  // stranger cannot post into another couple's item.
+                  && exists(/databases/$(database)/documents/artifacts/$(appId)/users/$(ownerUid)/events/$(eventId)/resources/$(itemId))
+                  && get(/databases/$(database)/documents/artifacts/$(appId)/users/$(ownerUid)/events/$(eventId)/resources/$(itemId)).data.assignedVendorUid == request.auth.uid
                 )
                 || isOwner(ownerUid)
                 || isCoOwnerOfAnyEvent(ownerUid)
@@ -1065,8 +1088,8 @@ match /{path=**}/events/{eventId} {
                   && request.resource.data.authorRole in ['owner', 'vendor', 'helper']
                   && (
                     request.resource.data.parentAssignedHelperUid == request.auth.uid
-                      ? hasHelperPerm(ownerUid, 'canViewChecklist')
-                      : (request.resource.data.parentAssignedHelperUid == null && hasHelperPerm(ownerUid, 'canViewChecklist'))
+                      ? hasHelperPerm(ownerUid, eventId, 'canViewChecklist')
+                      : (request.resource.data.parentAssignedHelperUid == null && hasHelperPerm(ownerUid, eventId, 'canViewChecklist'))
                   )
                 );
               allow update, delete: if isOwnerOrAnyCoOwner(ownerUid)
@@ -1178,7 +1201,7 @@ match /{path=**}/events/{eventId} {
                 && resource.data.assignedHelperUid is string
                 && request.auth.uid == resource.data.assignedHelperUid)
               || isOwnerOrAnyCoOwner(ownerUid)
-              || hasHelperPerm(ownerUid, 'canViewChecklist');
+              || hasHelperPerm(ownerUid, eventId, 'canViewChecklist');
             allow create, delete: if isOwnerOrAnyCoOwner(ownerUid);
             // 2026-07-15 — vendors may also update tasks where they
             // are the assigned vendor (status / actualCost when they
@@ -1230,7 +1253,7 @@ match /{path=**}/events/{eventId} {
             match /comments/{commentId} {
               allow read: if isOwner(ownerUid)
                 || isCoOwnerOfAnyEvent(ownerUid)
-                || hasHelperPerm(ownerUid, 'canViewChecklist')
+                || hasHelperPerm(ownerUid, eventId, 'canViewChecklist')
                 || (isSignedIn() && request.auth.uid == resource.data.authorUid)
                 || (
                   isSignedIn()
@@ -1255,7 +1278,7 @@ match /{path=**}/events/{eventId} {
                     get(/databases/$(database)/documents/artifacts/$(appId)/users/$(ownerUid)/events/$(eventId)/tasks/$(taskId)).data.assignedVendorUid == request.auth.uid
                     || (
                       get(/databases/$(database)/documents/artifacts/$(appId)/users/$(ownerUid)/events/$(eventId)/tasks/$(taskId)).data.assignedHelperUid == request.auth.uid
-                      && hasHelperPerm(ownerUid, 'canViewChecklist')
+                      && hasHelperPerm(ownerUid, eventId, 'canViewChecklist')
                     )
                   )
                 );
@@ -1268,7 +1291,7 @@ match /{path=**}/events/{eventId} {
               // comment above).
               allow read: if isOwner(ownerUid)
                 || isCoOwnerOfAnyEvent(ownerUid)
-                || hasHelperPerm(ownerUid, 'canViewChecklist')
+                || hasHelperPerm(ownerUid, eventId, 'canViewChecklist')
                 || (
                   isSignedIn()
                   && exists(/databases/$(database)/documents/artifacts/$(appId)/users/$(ownerUid)/events/$(eventId)/tasks/$(taskId))
@@ -1290,7 +1313,7 @@ match /{path=**}/events/{eventId} {
                     get(/databases/$(database)/documents/artifacts/$(appId)/users/$(ownerUid)/events/$(eventId)/tasks/$(taskId)).data.assignedVendorUid == request.auth.uid
                     || (
                       get(/databases/$(database)/documents/artifacts/$(appId)/users/$(ownerUid)/events/$(eventId)/tasks/$(taskId)).data.assignedHelperUid == request.auth.uid
-                      && hasHelperPerm(ownerUid, 'canViewChecklist')
+                      && hasHelperPerm(ownerUid, eventId, 'canViewChecklist')
                     )
                   )
                 )
@@ -1353,15 +1376,15 @@ match /{path=**}/events/{eventId} {
             // that might still carry a legacy amount. They read
             // /guestDirectory instead.
             allow get: if isOwnerOrAnyCoOwner(ownerUid)
-              || (hasHelperPerm(ownerUid, 'canViewGuestList')
-                  && hasHelperPerm(ownerUid, 'canViewGiftAmount'))
-              || (hasHelperPerm(ownerUid, 'canViewGuestList')
+              || (hasHelperPerm(ownerUid, eventId, 'canViewGuestList')
+                  && hasHelperPerm(ownerUid, eventId, 'canViewGiftAmount'))
+              || (hasHelperPerm(ownerUid, eventId, 'canViewGuestList')
                   && !resource.data.keys().hasAny(['giftAmount', 'hasGifted', 'lastGiftedAt']))
               || (hasValidGuestLink(ownerUid, eventId)
                   && guestDocId == guestLink(ownerUid).data.guestDocId);
             allow list: if isOwnerOrAnyCoOwner(ownerUid)
-              || (hasHelperPerm(ownerUid, 'canViewGuestList')
-                  && hasHelperPerm(ownerUid, 'canViewGiftAmount'));
+              || (hasHelperPerm(ownerUid, eventId, 'canViewGuestList')
+                  && hasHelperPerm(ownerUid, eventId, 'canViewGiftAmount'));
             allow delete: if isOwnerOrAnyCoOwner(ownerUid);
             allow create: if isOwnerOrAnyCoOwner(ownerUid)
               && !request.resource.data.keys().hasAny(['giftAmount', 'hasGifted', 'lastGiftedAt']);
@@ -1374,10 +1397,10 @@ match /{path=**}/events/{eventId} {
                   .hasAny(['giftAmount', 'hasGifted', 'lastGiftedAt'])
               && (
                 isOwnerOrAnyCoOwner(ownerUid)
-                || (hasHelperPerm(ownerUid, 'canScan')
+                || (hasHelperPerm(ownerUid, eventId, 'canScan')
                     && request.resource.data.diff(resource.data).affectedKeys()
                          .hasOnly(['hasAttended', 'lastScannedBy', 'lastScannedAt']))
-                || hasHelperPerm(ownerUid, 'canEditGuests')
+                || hasHelperPerm(ownerUid, eventId, 'canEditGuests')
               );
           }
 
@@ -1386,11 +1409,11 @@ match /{path=**}/events/{eventId} {
           // the doc their link names.
           match /guestGifts/{guestDocId} {
             allow get: if isOwnerOrAnyCoOwner(ownerUid)
-              || hasHelperPerm(ownerUid, 'canViewGiftAmount')
+              || hasHelperPerm(ownerUid, eventId, 'canViewGiftAmount')
               || (hasValidGuestLink(ownerUid, eventId)
                   && guestDocId == guestLink(ownerUid).data.guestDocId);
             allow list: if isOwnerOrAnyCoOwner(ownerUid)
-              || hasHelperPerm(ownerUid, 'canViewGiftAmount');
+              || hasHelperPerm(ownerUid, eventId, 'canViewGiftAmount');
             allow create, update, delete: if false;
           }
 
@@ -1399,7 +1422,7 @@ match /{path=**}/events/{eventId} {
           // list this instead of /guests.
           match /guestDirectory/{guestDocId} {
             allow get, list: if isOwnerOrAnyCoOwner(ownerUid)
-              || hasHelperPerm(ownerUid, 'canViewGuestList');
+              || hasHelperPerm(ownerUid, eventId, 'canViewGuestList');
             allow create, update, delete: if false;
           }
 
@@ -1430,15 +1453,17 @@ match /{path=**}/events/{eventId} {
           match /photos/{photoId} {
             allow read: if isOwnerOrAnyCoOwner(ownerUid)
               || hasValidGuestLink(ownerUid, eventId)
-              || hasHelperPerm(ownerUid, 'canViewPhotos');
+              || hasHelperPerm(ownerUid, eventId, 'canViewPhotos');
             allow create: if isSignedIn()
               && (
                 isOwnerOrAnyCoOwner(ownerUid)
                 || (hasValidGuestLink(ownerUid, eventId)
+                  && request.resource.data.get('uploadAuthUid', request.auth.uid) == request.auth.uid
                   && request.resource.data.keys().hasAll(['url', 'uploaderId', 'uploaderName', 'createdAt'])
                   && request.resource.data.url is string
                   && request.resource.data.createdAt is number)
-                || (hasHelperPerm(ownerUid, 'canUploadPhotos')
+                || (hasHelperPerm(ownerUid, eventId, 'canUploadPhotos')
+                  && request.resource.data.get('uploadAuthUid', request.auth.uid) == request.auth.uid
                   && request.resource.data.keys().hasAll(['url', 'uploaderId', 'uploaderName', 'createdAt'])
                   && request.resource.data.url is string
                   && request.resource.data.createdAt is number)
@@ -1459,7 +1484,7 @@ match /{path=**}/events/{eventId} {
             allow create: if isSignedIn()
               && request.resource.data.keys().hasAll(['guestId', 'helperUid', 'scannedAt'])
               && request.resource.data.helperUid == request.auth.uid
-              && hasHelperPerm(ownerUid, 'canScan');
+              && hasHelperPerm(ownerUid, eventId, 'canScan');
             allow update, delete: if false;
           }
 
@@ -1506,7 +1531,7 @@ match /{path=**}/events/{eventId} {
           // decoration layout before the big day.
           match /seating/{seatingId} {
             allow read: if isOwnerOrAnyCoOwner(ownerUid)
-              || isHelperOfEvent(ownerUid)
+              || isHelperOfEvent(ownerUid, eventId)
               || isAdmin();
             allow create, update, delete: if isOwnerOrAnyCoOwner(ownerUid);
           }
@@ -1529,7 +1554,7 @@ match /{path=**}/events/{eventId} {
           //   source in {'manual','preset'}
           match /tables/{tableId} {
             allow read: if isOwnerOrAnyCoOwner(ownerUid)
-              || isHelperOfEvent(ownerUid)
+              || isHelperOfEvent(ownerUid, eventId)
               || (isSignedIn() && resource.data.keys().hasAll(['assignedVendorUid'])
                   && resource.data.assignedVendorUid is string
                   && request.auth.uid == resource.data.assignedVendorUid)
@@ -1577,21 +1602,25 @@ match /{path=**}/events/{eventId} {
           // assignedByRole on the doc is the audit trail.
           match /tableAssignments/{guestId} {
             allow read: if isOwnerOrAnyCoOwner(ownerUid)
-              || isHelperOfEvent(ownerUid)
+              || isHelperOfEvent(ownerUid, eventId)
               || isAdmin();
             allow create: if isOwnerOrAnyCoOwner(ownerUid)
-              || (isHelperOfEvent(ownerUid)
+              || (isHelperOfEvent(ownerUid, eventId)
                   && request.resource.data.keys().hasAll(['guestId','tableId','assignedBy','assignedByRole'])
                   && request.resource.data.assignedBy == request.auth.uid
                   && request.resource.data.assignedByRole == 'helper'
                   && exists(/databases/$(database)/documents/artifacts/savetheday-production/users/$(ownerUid)/events/$(eventId)/tables/$(request.resource.data.tableId))
                   && get(/databases/$(database)/documents/artifacts/savetheday-production/users/$(ownerUid)/events/$(eventId)/tables/$(request.resource.data.tableId)).data.tableCategory in ['friends','kids','colleagues','other']);
             allow update: if isOwnerOrAnyCoOwner(ownerUid)
-              || (isHelperOfEvent(ownerUid)
+              || (isHelperOfEvent(ownerUid, eventId)
                   && request.resource.data.assignedBy == request.auth.uid
                   && request.resource.data.assignedByRole == 'helper'
                   && resource.data.assignedByRole == 'helper'
-                  && resource.data.assignedBy == request.auth.uid);
+                  && resource.data.assignedBy == request.auth.uid
+                  // 2026-12-07 — same table-category limit as create,
+                  // so a helper cannot move a guest onto a family table.
+                  && exists(/databases/$(database)/documents/artifacts/savetheday-production/users/$(ownerUid)/events/$(eventId)/tables/$(request.resource.data.tableId))
+                  && get(/databases/$(database)/documents/artifacts/savetheday-production/users/$(ownerUid)/events/$(eventId)/tables/$(request.resource.data.tableId)).data.tableCategory in ['friends','kids','colleagues','other']);
             allow delete: if isOwnerOrAnyCoOwner(ownerUid);
           }
 
@@ -1601,7 +1630,7 @@ match /{path=**}/events/{eventId} {
           // same read tier as seating meta.
           match /floorDecor/{decorId} {
             allow read: if isOwnerOrAnyCoOwner(ownerUid)
-              || isHelperOfEvent(ownerUid)
+              || isHelperOfEvent(ownerUid, eventId)
               || isAdmin();
             allow create, update, delete: if isOwnerOrAnyCoOwner(ownerUid);
           }
@@ -1624,10 +1653,10 @@ match /{path=**}/events/{eventId} {
           // live UI, not vendor deliverables.
           match /seatingCheckIns/{guestId} {
             allow read: if isOwnerOrAnyCoOwner(ownerUid)
-              || isHelperOfEvent(ownerUid)
+              || isHelperOfEvent(ownerUid, eventId)
               || isAdmin();
             allow create, update: if isOwnerOrAnyCoOwner(ownerUid)
-              || isHelperOfEvent(ownerUid);
+              || isHelperOfEvent(ownerUid, eventId);
             allow delete: if isOwnerOrAnyCoOwner(ownerUid);
           }
         }
@@ -2111,7 +2140,8 @@ match /{path=**}/events/{eventId} {
           && request.resource.data.coupleUid is string
           && request.resource.data.createdAt is timestamp
           && (request.resource.data.vendorUid == request.auth.uid
-              || request.resource.data.coupleUid == request.auth.uid);
+              || request.resource.data.coupleUid == request.auth.uid)
+          && inquiryIdMatchesParties(inquiryId, request.resource.data);
         // Either party can update counters (unread, lastMessageAt, etc).
         // Create keeps request.resource.data (resource is null on a
         // new doc; a 2026-07-28 setDoc create failed when this check
@@ -2189,7 +2219,8 @@ match /{path=**}/events/{eventId} {
         && request.resource.data.coupleUid is string
         && request.resource.data.createdAt is timestamp
         && (request.resource.data.vendorUid == request.auth.uid
-            || request.resource.data.coupleUid == request.auth.uid);
+            || request.resource.data.coupleUid == request.auth.uid)
+        && inquiryIdMatchesParties(inquiryId, request.resource.data);
       // Create keeps request.resource.data so setDoc on a new thread
       // does not read a null resource (2026-07-28). Update requires
       // the pre-update party and may only touch the mutable fields
@@ -2394,15 +2425,12 @@ match /{path=**}/events/{eventId} {
       // immutable.
       match /ratings/{ratingId} {
         allow read: if true;
-        allow create: if isSignedIn()
-          && request.resource.data.coupleUid == request.auth.uid
-          && request.resource.data.rating is int
-          && request.resource.data.rating >= 1
-          && request.resource.data.rating <= 5
-          && request.resource.data.review is string
-          && request.resource.data.review.size() <= 500;
-        allow update, delete: if isSignedIn()
-          && resource.data.coupleUid == request.auth.uid;
+        // 2026-12-07 — writes go through the submitVendorRating
+        // callable (functions/src/ratings.ts), which checks the caller
+        // is a couple, keeps one rating per couple and maintains the
+        // vendor aggregates. Direct client writes skipped all of that
+        // (update had no value checks at all).
+        allow create, update, delete: if false;
       }
     }
 

@@ -356,13 +356,22 @@ async function _handler(req, res) {
         const linkSnap = await linkRef.get();
         if (linkSnap.exists) {
           const link = linkSnap.data() || {};
+          // 2026-12-07 — same checks as hasValidGuestLink in
+          // firestore.rules: the link must be for THIS event, redeemed
+          // by this session, and not revoked. Before, any unexpired
+          // link of the owner allowed uploads to all their events,
+          // even after the owner revoked it.
+          const linkMatches = link.eventId === eventId
+            && link.redeemedByUid === callerUid
+            && link.revoked !== true
+            && (link.ownerUid === undefined || link.ownerUid === ownerUid);
           // expiresAt can be Firestore Timestamp or Date or number (ms).
           let expiresMs = 0;
           const e = link.expiresAt;
           if (e && typeof e.toMillis === 'function') expiresMs = e.toMillis();
           else if (typeof e === 'number') expiresMs = e;
           else if (e instanceof Date) expiresMs = e.getTime();
-          if (expiresMs > Date.now()) {
+          if (linkMatches && expiresMs > Date.now()) {
             isMember = true;
           }
         }

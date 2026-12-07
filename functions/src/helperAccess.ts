@@ -35,10 +35,14 @@ export const listMyHelperAssignments = onCall(
     const db = getFirestore();
 
     const [pending, helpers] = await Promise.all([
-      db.collectionGroup('pendingInvites')
-        .where('email', '==', authEmail)
-        .where('kind', '==', 'helper')
-        .get(),
+      // Email-keyed invites are shown only to a verified email (same
+      // rule as acceptHelperInvite).
+      req.auth.token.email_verified === true
+        ? db.collectionGroup('pendingInvites')
+          .where('email', '==', authEmail)
+          .where('kind', '==', 'helper')
+          .get()
+        : Promise.resolve({ docs: [] as FirebaseFirestore.QueryDocumentSnapshot[] }),
       db.collectionGroup('helpers')
         .where('helperUid', '==', authUid)
         .get(),

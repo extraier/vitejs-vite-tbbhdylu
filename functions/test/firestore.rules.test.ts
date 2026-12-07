@@ -106,11 +106,12 @@ async function seedHelper(
   ownerUid: string,
   helperUid: string,
   perms: Record<string, boolean>,
+  eventId: string,
 ) {
   await env.withSecurityRulesDisabled(async (ctx) => {
     await setDoc(
       doc(ctx.firestore(), 'artifacts/savetheday-production/users', ownerUid, 'helpers', helperUid),
-      { status: 'active', perms },
+      { status: 'active', perms, eventId },
     );
   });
 }
@@ -400,7 +401,7 @@ describe.skipIf(skipEmulator)('firestore.rules — 13-bug audit regressions', ()
     await seedEvent(ownerB, 'EB');
     // helper is active for owner A with canScan, but tries to write
     // a scanLog under owner B.
-    await seedHelper(ownerA, helperUid, { canScan: true });
+    await seedHelper(ownerA, helperUid, { canScan: true }, 'EA');
     const db = await asUser(helperUid);
     await assertFails(
       setDoc(
@@ -419,7 +420,7 @@ describe.skipIf(skipEmulator)('firestore.rules — 13-bug audit regressions', ()
     const ownerUid = 'owner-A';
     const helperUid = 'helper-1';
     await seedEvent(ownerUid, 'EA');
-    await seedHelper(ownerUid, helperUid, { canScan: true });
+    await seedHelper(ownerUid, helperUid, { canScan: true }, 'EA');
     const db = await asUser(helperUid);
     await assertSucceeds(
       setDoc(
@@ -438,7 +439,7 @@ describe.skipIf(skipEmulator)('firestore.rules — 13-bug audit regressions', ()
     const ownerUid = 'owner-A';
     const helperUid = 'helper-1';
     await seedEvent(ownerUid, 'EA');
-    await seedHelper(ownerUid, helperUid, { canViewGuestList: true });
+    await seedHelper(ownerUid, helperUid, { canViewGuestList: true }, 'EA');
     const db = await asUser(helperUid);
     await assertFails(
       setDoc(
@@ -489,30 +490,30 @@ describe.skipIf(skipEmulator)('firestore.rules — vendorInquiries (chat.js path
   it('vendor can open their own inquiry (auth.uid == vendorUid)', async () => {
     const db = await asUser('vendor-V');
     await assertSucceeds(
-      setDoc(doc(db, inquiryPath, 'v__c'), inquiry),
+      setDoc(doc(db, inquiryPath, 'couple-C__vendor-V'), inquiry),
     );
   });
 
   it('couple can open their own inquiry (auth.uid == coupleUid)', async () => {
     const db = await asUser('couple-C');
     await assertSucceeds(
-      setDoc(doc(db, inquiryPath, 'v__c'), inquiry),
+      setDoc(doc(db, inquiryPath, 'couple-C__vendor-V'), inquiry),
     );
   });
 
   it('imposter is rejected opening inquiry', async () => {
     const db = await asUser('imposter-I');
     await assertFails(
-      setDoc(doc(db, inquiryPath, 'v__c'), inquiry),
+      setDoc(doc(db, inquiryPath, 'couple-C__vendor-V'), inquiry),
     );
   });
 
   it('party can write a message in their own inquiry', async () => {
     const seedDb = await asUser('vendor-V');
-    await setDoc(doc(seedDb, inquiryPath, 'v__c'), inquiry);
+    await setDoc(doc(seedDb, inquiryPath, 'couple-C__vendor-V'), inquiry);
     const db = await asUser('vendor-V');
     await assertSucceeds(
-      setDoc(doc(db, `${inquiryPath}/v__c/messages`, 'm1'), {
+      setDoc(doc(db, `${inquiryPath}/couple-C__vendor-V/messages`, 'm1'), {
         senderUid: 'vendor-V', senderRole: 'vendor',
         text: 'hi', createdAt: Timestamp.fromMillis(2),
       }),
@@ -521,10 +522,10 @@ describe.skipIf(skipEmulator)('firestore.rules — vendorInquiries (chat.js path
 
   it('non-party is rejected writing a message (cannot spoof sender)', async () => {
     const seedDb = await asUser('vendor-V');
-    await setDoc(doc(seedDb, inquiryPath, 'v__c'), inquiry);
+    await setDoc(doc(seedDb, inquiryPath, 'couple-C__vendor-V'), inquiry);
     const db = await asUser('imposter-I');
     await assertFails(
-      setDoc(doc(db, `${inquiryPath}/v__c/messages`, 'm1'), {
+      setDoc(doc(db, `${inquiryPath}/couple-C__vendor-V/messages`, 'm1'), {
         senderUid: 'imposter-I', senderRole: 'vendor',
         text: 'hi', createdAt: Timestamp.fromMillis(2),
       }),
@@ -533,16 +534,16 @@ describe.skipIf(skipEmulator)('firestore.rules — vendorInquiries (chat.js path
 
   it('party can read the inquiry', async () => {
     const seedDb = await asUser('vendor-V');
-    await setDoc(doc(seedDb, inquiryPath, 'v__c'), inquiry);
+    await setDoc(doc(seedDb, inquiryPath, 'couple-C__vendor-V'), inquiry);
     const db = await asUser('couple-C');
-    await assertSucceeds(getDoc(doc(db, inquiryPath, 'v__c')));
+    await assertSucceeds(getDoc(doc(db, inquiryPath, 'couple-C__vendor-V')));
   });
 
   it('non-party is rejected reading the inquiry', async () => {
     const seedDb = await asUser('vendor-V');
-    await setDoc(doc(seedDb, inquiryPath, 'v__c'), inquiry);
+    await setDoc(doc(seedDb, inquiryPath, 'couple-C__vendor-V'), inquiry);
     const db = await asUser('imposter-I');
-    await assertFails(getDoc(doc(db, inquiryPath, 'v__c')));
+    await assertFails(getDoc(doc(db, inquiryPath, 'couple-C__vendor-V')));
   });
 });
 
@@ -1201,7 +1202,7 @@ describe.skipIf(skipEmulator)('firestore.rules — helper pendingInvites and cou
 
   it('lets an active assigned helper create a task comment', async () => {
     const helperUid = 'helper-uid';
-    await seedHelper(ownerUid, helperUid, { canViewChecklist: true });
+    await seedHelper(ownerUid, helperUid, { canViewChecklist: true }, eventId);
     await env.withSecurityRulesDisabled(async (ctx) => {
       await setDoc(
         doc(ctx.firestore(), 'artifacts/savetheday-production/users', ownerUid, 'events', eventId, 'tasks', 'task-1'),
@@ -1235,7 +1236,7 @@ describe.skipIf(skipEmulator)('firestore.rules — helper pendingInvites and cou
 
   it('rejects a task comment from a helper who is not assigned', async () => {
     const helperUid = 'helper-uid';
-    await seedHelper(ownerUid, helperUid, { canViewChecklist: true });
+    await seedHelper(ownerUid, helperUid, { canViewChecklist: true }, eventId);
     await env.withSecurityRulesDisabled(async (ctx) => {
       await setDoc(
         doc(ctx.firestore(), 'artifacts/savetheday-production/users', ownerUid, 'events', eventId, 'tasks', 'task-1'),
@@ -1337,7 +1338,7 @@ describe.skipIf(skipEmulator)('firestore.rules — gift amounts, quota fields, m
   });
 
   it('lets a helper without canViewGiftAmount list guestDirectory but not guests that still have amounts', async () => {
-    await seedHelper(ownerUid, helperUid, { canViewGuestList: true });
+    await seedHelper(ownerUid, helperUid, { canViewGuestList: true }, eventId);
     await env.withSecurityRulesDisabled(async (ctx) => {
       const adminDb = ctx.firestore();
       await setDoc(doc(adminDb, `${base}/guests/g-1`), {
@@ -1356,7 +1357,7 @@ describe.skipIf(skipEmulator)('firestore.rules — gift amounts, quota fields, m
   });
 
   it('lets a helper with canViewGiftAmount read guestGifts and blocks client writes', async () => {
-    await seedHelper(ownerUid, helperUid, { canViewGuestList: true, canViewGiftAmount: true });
+    await seedHelper(ownerUid, helperUid, { canViewGuestList: true, canViewGiftAmount: true }, eventId);
     await env.withSecurityRulesDisabled(async (ctx) => {
       const adminDb = ctx.firestore();
       await setDoc(doc(adminDb, `${base}/guests/g-1`), { name: '陳大文', giftAmount: 800, hasGifted: true });
@@ -1567,5 +1568,110 @@ describe.skipIf(skipEmulator)('firestore.rules — inquiry and proposal takeover
       await assertFails(updateDoc(doc(vendor!, path), { rating: 5, jobId: 'other-job' }));
       await assertSucceeds(updateDoc(doc(vendor!, path), { message: '更新報價' }));
     }
+  });
+});
+
+// --- 2026-12-07 authz review regressions --------------------------------
+
+describe.skipIf(skipEmulator)('firestore.rules — 2026-12-07 authz review', () => {
+  const APP = 'artifacts/savetheday-production';
+  const owner = 'owner-R';
+
+  it('rejects an inquiry whose id is not the sorted party pair (thread hijack)', async () => {
+    const attacker = await asUser('attacker-M');
+    // Attacker tries to own the id the real vendor/couple pair would use.
+    await assertFails(setDoc(doc(attacker!, APP, 'vendorInquiries', 'couple-C__vendor-V'), {
+      vendorUid: 'attacker-M', coupleUid: 'couple-C', createdAt: Timestamp.fromMillis(1),
+    }));
+    // Unsorted id for their own pair is also refused.
+    await assertFails(setDoc(doc(attacker!, APP, 'vendorInquiries', 'couple-C__attacker-M'), {
+      vendorUid: 'attacker-M', coupleUid: 'couple-C', createdAt: Timestamp.fromMillis(1),
+    }));
+    await assertSucceeds(setDoc(doc(attacker!, APP, 'vendorInquiries', 'attacker-M__couple-C'), {
+      vendorUid: 'attacker-M', coupleUid: 'couple-C', createdAt: Timestamp.fromMillis(1),
+    }));
+  });
+
+  it('rejects a rundown comment from a user who is not the entry vendor', async () => {
+    await seedEvent(owner, 'E1');
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const adb = ctx.firestore();
+      await setDoc(doc(adb, APP, 'users', owner, 'events', 'E1', 'rundown', 'r1'),
+        { title: '接新娘', assignedVendorUid: 'vendor-real' });
+      await setDoc(doc(adb, APP, 'users', owner, 'events', 'E1', 'resources', 'i1'),
+        { title: '花球', assignedVendorUid: 'vendor-real' });
+    });
+    const body = (uid: string) => ({
+      authorUid: uid, authorRole: 'vendor', text: 'hi', createdAt: Timestamp.fromMillis(1),
+      parentAssignedVendorUid: uid, parentAssignedHelperUid: null,
+    });
+    const stranger = await asUser('stranger-S');
+    await assertFails(setDoc(doc(stranger!, APP, 'users', owner, 'events', 'E1', 'rundown', 'r1', 'comments', 'c1'), body('stranger-S')));
+    await assertFails(setDoc(doc(stranger!, APP, 'users', owner, 'events', 'E1', 'resources', 'i1', 'comments', 'c1'), body('stranger-S')));
+    const vendor = await asUser('vendor-real');
+    await assertSucceeds(setDoc(doc(vendor!, APP, 'users', owner, 'events', 'E1', 'rundown', 'r1', 'comments', 'c2'), body('vendor-real')));
+    await assertSucceeds(setDoc(doc(vendor!, APP, 'users', owner, 'events', 'E1', 'resources', 'i1', 'comments', 'c2'), body('vendor-real')));
+  });
+
+  it('scopes helper perms to the invited event', async () => {
+    await seedEvent(owner, 'E1');
+    await seedEvent(owner, 'E2');
+    await seedHelper(owner, 'helper-H', { canViewGuestList: true, canViewGiftAmount: true }, 'E1');
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const adb = ctx.firestore();
+      await setDoc(doc(adb, APP, 'users', owner, 'events', 'E1', 'guests', 'g1'), { name: 'A' });
+      await setDoc(doc(adb, APP, 'users', owner, 'events', 'E2', 'guests', 'g2'), { name: 'B' });
+    });
+    const helper = await asUser('helper-H');
+    await assertSucceeds(getDoc(doc(helper!, APP, 'users', owner, 'events', 'E1', 'guests', 'g1')));
+    await assertFails(getDoc(doc(helper!, APP, 'users', owner, 'events', 'E2', 'guests', 'g2')));
+    await assertFails(getDocs(collection(helper!, APP, 'users', owner, 'events', 'E2', 'guests')));
+  });
+
+  it('denies direct client writes to vendor ratings', async () => {
+    const couple = await asUser('couple-C');
+    await assertFails(setDoc(doc(couple!, 'vendors', 'vendor-V', 'ratings', 'x'), {
+      coupleUid: 'couple-C', rating: 5, review: 'ok',
+    }));
+  });
+
+  it('allows get but not list on publicSeating', async () => {
+    const future = Date.now() + 86_400_000;
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const adb = ctx.firestore();
+      await setDoc(doc(adb, APP, 'publicSeating', 'tok1'),
+        { eventId: 'E1', expiresAt: future, canvas: {}, tables: [] });
+    });
+    const anon = env.unauthenticatedContext().firestore();
+    await assertSucceeds(getDoc(doc(anon, APP, 'publicSeating', 'tok1')));
+    await assertFails(getDocs(query(collection(anon, APP, 'publicSeating'), where('expiresAt', '>', Date.now()))));
+  });
+
+  it('lets the publisher write and the public read Find-Seat rows', async () => {
+    const future = Date.now() + 86_400_000;
+    const ownerDb = await asUser(owner);
+    await assertSucceeds(setDoc(doc(ownerDb!, APP, 'seatingPublishers', 'tok2'), { ownerUid: owner, eventId: 'E1', expiresAt: future }));
+    await assertSucceeds(setDoc(doc(ownerDb!, APP, 'findSeatAssignments', 'tok2'), { expiresAt: future }));
+    await assertSucceeds(setDoc(doc(ownerDb!, APP, 'findSeatAssignments', 'tok2', 'rows', 'g1'), { name: '陳大文', tableId: 't1', tableLabel: '1' }));
+    const anon = env.unauthenticatedContext().firestore();
+    await assertSucceeds(getDocs(collection(anon, APP, 'findSeatAssignments', 'tok2', 'rows')));
+    const other = await asUser('someone-else');
+    await assertFails(setDoc(doc(other!, APP, 'findSeatAssignments', 'tok2', 'rows', 'g2'), { name: 'x', tableId: 't1', tableLabel: '1' }));
+  });
+
+  it('keeps a helper reassignment off family tables', async () => {
+    await seedEvent(owner, 'E1');
+    await seedHelper(owner, 'helper-H', { canScan: true }, 'E1');
+    const base = [APP, 'users', owner, 'events', 'E1'] as const;
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const adb = ctx.firestore();
+      await setDoc(doc(adb, ...base, 'tables', 'tf'), { tableCategory: 'friends' });
+      await setDoc(doc(adb, ...base, 'tables', 'tb'), { tableCategory: 'bride_groom' });
+      await setDoc(doc(adb, ...base, 'tableAssignments', 'g1'),
+        { guestId: 'g1', tableId: 'tf', assignedBy: 'helper-H', assignedByRole: 'helper' });
+    });
+    const helper = await asUser('helper-H');
+    await assertFails(updateDoc(doc(helper!, ...base, 'tableAssignments', 'g1'), { tableId: 'tb' }));
+    await assertSucceeds(updateDoc(doc(helper!, ...base, 'tableAssignments', 'g1'), { tableId: 'tf', note: 'ok' }));
   });
 });
