@@ -19,10 +19,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import {
-  QrCode,
   Users,
-  Wallet,
-  Image as ImageIcon,
   Loader2,
   ListChecks,
   ChevronDown,
@@ -33,7 +30,6 @@ import {
   CalendarDays,
   Clock,
   Package,
-  Armchair,
   MessageCircle,
 } from 'lucide-react';
 import { collection, doc, query, updateDoc, where } from 'firebase/firestore';
@@ -47,6 +43,7 @@ import { recordTaskStatusUpdate } from '../lib/taskUpdates';
 import { guestListCollectionName, mergeGuestGifts } from '../lib/guestGifts';
 import { requestGuestGiftSplit } from '../lib/splitGuestGifts';
 import { ItemComments } from '../components/ItemComments';
+import { HelperTabBar, helperTabsForPerms } from './HelperTabBar';
 
 const TASK_STATUSES = [
   { id: 'todo', label: '待辦', color: 'slate', Icon: Hourglass },
@@ -83,30 +80,7 @@ export function HelperDashboard({
   // Build the list of tabs from perms. Tasks is the default when
   // canViewChecklist is granted since the whole point of this feature
   // is to make assigned tasks + threaded comments reachable.
-  const availableTabs = useMemo(() => {
-    const tabs = [];
-    if (perms.canViewChecklist) tabs.push({ id: 'tasks', label: '任務', Icon: ListChecks });
-    // 2026-08-15 — Vendor and Helper Onboarding & Assignment
-    // Architecture Audit (P0-C). Big Day rundown + resources
-    // surface for helpers. Gates on canViewChecklist (same as
-    // Tasks) — helpers without task visibility don't get the
-    // Big Day view either. The tab shows even when the helper
-    // has zero assigned items (empty-state explains how to get
-    // assigned).
-    if (perms.canViewChecklist) tabs.push({ id: 'bigday', label: '大日', Icon: CalendarDays });
-    if (perms.canViewGuestList) tabs.push({ id: 'guests', label: '賓客', Icon: Users });
-    if (perms.canScan) tabs.push({ id: 'scan', label: '接待處掃描', Icon: QrCode });
-    if (perms.canViewBudget) tabs.push({ id: 'budget', label: '預算總覽', Icon: Wallet });
-    if (perms.canUploadPhotos) tabs.push({ id: 'photos', label: '上傳相片', Icon: ImageIcon });
-    if (perms.canViewPhotos) tabs.push({ id: 'photos', label: '睇相', Icon: ImageIcon });
-    // 2026-09-17 — P13.3 Phase 2.2: helpers with any seating scope
-    // (always-on for now; the rule-level category check in
-    // firestore.rules is the authoritative gate) get a 座位表 tab
-    // that switches App-level view to 'seating-edit', which renders
-    // CoupleSeating with role='helper'.
-    tabs.push({ id: '__seating_edit__', label: '座位表', Icon: Armchair });
-    return tabs;
-  }, [perms]);
+  const availableTabs = useMemo(() => helperTabsForPerms(perms), [perms]);
   const [activeTab, setActiveTab] = useState(availableTabs[0]?.id || 'tasks');
   // 2026-08-17 — Manus A8: helper-side deep-link focus. When a
   // focusedParent* lands here, switch to the Big Day tab so the
@@ -342,30 +316,23 @@ export function HelperDashboard({
         </div>
 
         {availableTabs.length > 1 && (
-          <div className="flex items-center gap-1 px-3 pt-3 border-b border-slate-200 overflow-x-auto">
-            {availableTabs.map(({ id, label, Icon }) => (
-              <button
-                key={id}
-                // 2026-09-17 — P13.3: __seating_edit__ is a "fake" tab
-                // that lifts the helper out of the dashboard into the
-                // App-level seating-edit route. We can't use setActiveTab
-                // for that since the screen renders outside this
-                // component's tree (CoupleSeating with role='helper').
-                onClick={id === '__seating_edit__' ? () => {
+          <div className="border-b border-slate-200">
+            <HelperTabBar
+              tabs={availableTabs}
+              activeId={activeTab}
+              onSelect={(tab) => {
+                // __seating_edit__ lifts the helper out of the dashboard
+                // into the App-level seating-edit route. CoupleSeating
+                // with role='helper' renders outside this tree.
+                if (tab.id === '__seating_edit__') {
                   if (typeof window !== 'undefined') {
                     window.dispatchEvent(new CustomEvent('helper-open-seating-edit'));
                   }
-                } : () => setActiveTab(id)}
-                className={`flex items-center gap-1 px-3 py-2 text-sm font-bold rounded-t-lg border-b-2 transition-colors ${
-                  activeTab === id
-                    ? 'text-amber-700 border-amber-500 bg-amber-50/50'
-                    : 'text-slate-500 border-transparent hover:text-slate-700'
-                }`}
-              >
-                <Icon className="w-4 h-4" />
-                {label}
-              </button>
-            ))}
+                  return;
+                }
+                setActiveTab(tab.id);
+              }}
+            />
           </div>
         )}
 
