@@ -451,7 +451,7 @@ function FreeCard({ createdAt, onUpgrade }) {
       <button
         type="button"
         onClick={onUpgrade}
-        className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-amber-500 to-rose-500 text-white font-bold py-3 rounded-xl shadow-lg hover:shadow-xl hover:scale-105 transition-all"
+        className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-rose-700 to-rose-800 text-white font-bold py-3 rounded-xl shadow-lg hover:shadow-xl hover:scale-105 transition-all"
       >
         <Crown className="w-4 h-4" />
         升級為 Premium · HK$99

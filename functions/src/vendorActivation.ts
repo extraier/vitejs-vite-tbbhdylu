@@ -755,7 +755,7 @@ export const sendVendorInviteEmail = onCall(
       const text = [
         `Hi ${vendorName},`,
         ``,
-        `你喺「Save The Day」嘅 vendor listing 已經準備好喇。`,
+        `你喺「Save The Day」嘅商戶專頁已經準備好喇。`,
         `請用以下連結註冊以啟用商戶帳戶、編輯你嘅 portfolio 同接生意:`,
         ``,
         signupUrl,
@@ -965,7 +965,7 @@ export const bulkActivateSeededVendors = onCall(
             const text = [
               `Hi ${vendorName},`,
               ``,
-              `你喺「Save The Day」嘅 vendor listing 已經準備好喇。`,
+              `你喺「Save The Day」嘅商戶專頁已經準備好喇。`,
               `請用以下連結註冊以啟用商戶帳戶、編輯你嘅 portfolio 同接生意:`,
               ``,
               signupUrl,
@@ -1147,7 +1147,7 @@ function renderVendorInviteHtml(args: {
         </td></tr>
         <tr><td style="padding:32px 28px 36px;text-align:center;color:#1e293b;">
           <p style="margin:0 0 18px;font-size:14px;color:#475569;line-height:1.7;text-align:left;">
-            你喺 Save The Day 嘅 vendor listing 已經準備好喇。我哋由 heychoices.com 接手咗你原本嘅商戶資料 — 作品集相片、簡介、價錢範圍都已經保存好。
+            你喺 Save The Day 嘅商戶專頁已經準備好喇。我哋由 heychoices.com 接手咗你原本嘅商戶資料 — 作品集相片、簡介、價錢範圍都已經保存好。
           </p>
           <p style="margin:0 0 24px;font-size:14px;color:#475569;line-height:1.7;text-align:left;">
             用以下連結註冊或登入 Save The Day 商戶帳戶，就可以即時開始接收新人查詢、編輯你嘅價錢、上載新作品。

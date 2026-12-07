@@ -34,7 +34,7 @@ export function CoupleJobBoard({
           <div>
             <h2 className="text-2xl font-bold text-slate-800">徵求報價</h2>
             <p className="text-slate-500 text-sm mt-1">
-              配對唔到心水？將你嘅要求、Budget、指定場地列出嚟，等全港 Vendor 主動搵你報價！
+              配對唔到心水？將你嘅要求、預算、指定場地列出嚟，等全港商戶主動搵你報價！
             </p>
           </div>
         </div>
@@ -56,7 +56,7 @@ export function CoupleJobBoard({
             </div>
             <div>
               <label className="block text-sm font-bold text-slate-700 mb-1">
-                大約預算 Budget
+                大約預算
               </label>
               <input
                 type="text"
@@ -91,6 +91,13 @@ export function CoupleJobBoard({
       <h3 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
         我發佈過嘅求救記錄
       </h3>
+      {(!jobRequests || jobRequests.length === 0) ? (
+        <div className="bg-white rounded-2xl p-8 text-center border border-slate-200">
+          <Send className="w-8 h-8 text-slate-300 mx-auto mb-3" />
+          <p className="font-bold text-slate-700 mb-1">未有發佈記錄</p>
+          <p className="text-sm text-slate-500">你未發佈過求救。填好上面嘅表格，發佈後就會列喺呢度。</p>
+        </div>
+      ) : (
       <div className="space-y-4">
         {jobRequests.map((job) => (
           <div
@@ -119,6 +126,7 @@ export function CoupleJobBoard({
           </div>
         ))}
       </div>
+      )}
     </div>
   );
 }

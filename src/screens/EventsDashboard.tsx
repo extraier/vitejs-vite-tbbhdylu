@@ -137,7 +137,7 @@ export function EventsDashboard({
           <button
             type="button"
             onClick={() => onPurchaseModalOpen?.()}
-            className="mt-4 inline-flex items-center gap-2 bg-gradient-to-r from-amber-500 to-rose-500 text-white text-sm font-bold px-5 py-2.5 rounded-full shadow-lg hover:shadow-xl hover:scale-105 transition-all"
+            className="mt-4 inline-flex items-center gap-2 bg-gradient-to-r from-rose-700 to-rose-800 text-white text-sm font-bold px-5 py-2.5 rounded-full shadow-lg hover:shadow-xl hover:scale-105 transition-all"
           >
             <Crown className="w-4 h-4" />
             升級 Premium · HK$99

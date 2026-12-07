@@ -24,7 +24,7 @@ export function JoinAsVendorCTA({ user, onJoin }) {
           <Briefcase className="w-6 h-6 text-emerald-400" />
         </div>
         <div className="flex-1">
-          <h3 className="text-lg font-bold mb-1">我是商戶 / For Vendors</h3>
+          <h3 className="text-lg font-bold mb-1">我是商戶</h3>
           <p className="text-sm text-slate-300 mb-3">
             加入 Save The Day 商戶指南，接觸全港新人。5 分鐘填表，立即收到查詢。
           </p>
@@ -33,7 +33,7 @@ export function JoinAsVendorCTA({ user, onJoin }) {
             onClick={handleClick}
             className="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-white text-sm font-bold transition-colors"
           >
-            加入商戶 / Join as Vendor
+            加入商戶指南
             <ArrowRight className="w-4 h-4" />
           </button>
           {!user && (

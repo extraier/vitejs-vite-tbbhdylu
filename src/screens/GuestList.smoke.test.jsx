@@ -55,6 +55,12 @@ describe('GuestList smoke — App.jsx line 860 render', () => {
     expect(screen.getAllByText('李小花').length).toBeGreaterThan(0);
   });
 
+  it('names the add-guest dropdowns', () => {
+    render(<GuestList {...baseProps} />);
+    expect(screen.getByRole('combobox', { name: '組別' })).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: '人數' })).toBeTruthy();
+  });
+
   it('renders empty state for guests=[]', () => {
     render(<GuestList {...baseProps} guests={[]} />);
     // Empty state also shows in both layouts — use getAllByText.

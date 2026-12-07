@@ -450,6 +450,11 @@ export function CoupleChecklist({
   // button is tapped. We open the email-request modal so the couple
   // can give us the vendor's email; admin then invites them.
   const [notOnboardedVendor, setNotOnboardedVendor] = useState(null);
+  // Empty lists used to keep this dense composer open. Hide it until
+  // the couple asks to add the first task. Lists that already have
+  // tasks keep the composer available.
+  const [addTaskOpen, setAddTaskOpen] = useState(false);
+  const showAddTaskForm = tasks.length > 0 || addTaskOpen;
 
   return (
     <div className="animate-in slide-in-from-bottom-4 duration-500">
@@ -533,6 +538,7 @@ export function CoupleChecklist({
             )}
           </div>
 
+          {showAddTaskForm ? (
           <form
             onSubmit={onAddTask}
             className="bg-slate-50 p-4 rounded-xl border border-slate-200 grid grid-cols-2 gap-2 mt-4"
@@ -763,6 +769,15 @@ export function CoupleChecklist({
               <Plus className="w-4 h-4" /> 新增任務
             </button>
           </form>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setAddTaskOpen(true)}
+              className="w-full bg-slate-900 text-white font-bold py-3 rounded-lg mt-4 hover:bg-slate-800 shadow-sm flex items-center justify-center gap-2"
+            >
+              <Plus className="w-4 h-4" /> 新增任務
+            </button>
+          )}
         </div>
       </section>
 
@@ -1717,7 +1732,7 @@ function VendorCard({ vendor, activeVenue, onViewProfile, onGoJobBoard, onOpenCh
       }`}
     >
       {isPerfectMatch && (
-        <div className="absolute top-0 right-6 -translate-y-1/2 bg-gradient-to-r from-rose-500 to-pink-500 text-white text-[10px] font-bold px-3 py-1 rounded-full flex items-center gap-1">
+        <div className="absolute top-0 right-6 -translate-y-1/2 bg-gradient-to-r from-rose-700 to-rose-800 text-white text-[10px] font-bold px-3 py-1 rounded-full flex items-center gap-1">
           <MapPin className="w-3 h-3" /> 場地經驗匹配
         </div>
       )}

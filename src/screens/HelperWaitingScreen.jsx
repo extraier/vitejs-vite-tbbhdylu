@@ -18,6 +18,7 @@ export function HelperWaitingScreen({
   onRetry,
   onAccept,
   onLogout,
+  onCreateWedding,
   accepting,
 }) {
   const hasPending = assignments.some((a) => a.status === 'invited' || a.status === 'pending');
@@ -40,9 +41,9 @@ export function HelperWaitingScreen({
               <p className="text-slate-500 text-sm">檢查邀請中...</p>
             </div>
           ) : empty && error ? (
-            <ErrorState message={error} onRetry={onRetry} />
+            <ErrorState message={error} onRetry={onRetry} onCreateWedding={onCreateWedding} />
           ) : empty ? (
-            <EmptyState />
+            <EmptyState onCreateWedding={onCreateWedding} />
           ) : hasPending ? (
             <PendingState
               assignments={assignments.filter((a) => a.status === 'invited' || a.status === 'pending')}
@@ -69,7 +70,20 @@ export function HelperWaitingScreen({
   );
 }
 
-function ErrorState({ message, onRetry }) {
+function CoupleLobbyLink({ onCreateWedding }) {
+  if (!onCreateWedding) return null;
+  return (
+    <button
+      type="button"
+      onClick={onCreateWedding}
+      className="mt-3 w-full border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 font-bold py-3 rounded-xl transition-colors"
+    >
+      我係新人，去總大堂建立婚禮
+    </button>
+  );
+}
+
+function ErrorState({ message, onRetry, onCreateWedding }) {
   return (
     <div className="text-center">
       <div className="w-16 h-16 bg-rose-100 rounded-full flex items-center justify-center mx-auto mb-4">
@@ -93,11 +107,12 @@ function ErrorState({ message, onRetry }) {
           重試
         </button>
       )}
+      <CoupleLobbyLink onCreateWedding={onCreateWedding} />
     </div>
   );
 }
 
-function EmptyState() {
+function EmptyState({ onCreateWedding }) {
   return (
     <div className="text-center">
       <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-4">
@@ -112,6 +127,7 @@ function EmptyState() {
       <div className="mt-6 p-3 bg-indigo-50 border border-indigo-100 rounded-lg text-xs text-indigo-700">
         💡 如果你已經收到邀請但用錯了電郵登入，請先登出再用邀請電郵重新註冊。
       </div>
+      <CoupleLobbyLink onCreateWedding={onCreateWedding} />
     </div>
   );
 }

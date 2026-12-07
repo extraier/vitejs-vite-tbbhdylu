@@ -246,7 +246,7 @@ function SuccessScreen({ result, logout, onComplete }) {
                   原本嘅 <strong>{result.migratedStorageObjects}</strong> 張作品集相片已經過戶到你嘅新帳戶，無需重新上載。
                 </>
               ) : (
-                <>原本嘅 vendor listing 資料已經過戶到你嘅新帳戶。</>
+                <>原本嘅商戶專頁資料已經過戶到你嘅新帳戶。</>
               )}
             </p>
             <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 mb-6 text-left">

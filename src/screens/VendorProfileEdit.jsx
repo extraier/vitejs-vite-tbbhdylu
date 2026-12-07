@@ -29,7 +29,7 @@ import {
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '../lib/firebase';
 import {
-  formatVendorPrice,
+  formatVendorPriceDraft,
   formatMoney,
   parseFormattedNumber,
 } from '../lib/format';
@@ -78,11 +78,12 @@ export function VendorProfileEdit({ vendor, user, onBack, onSaved }) {
     setServiceArea((prev) => prev || vendor.serviceArea || '香港');
   }, [vendor]);
 
-  const livePreview = {
-    priceMin: parseFormattedNumber(priceMin),
-    priceMax: isOpenEnded ? null : parseFormattedNumber(priceMax),
+  const pricePreview = formatVendorPriceDraft({
+    priceMinText: priceMin,
+    priceMaxText: priceMax,
+    openEnded: isOpenEnded,
     currency,
-  };
+  });
 
   const handleAddTag = () => {
     const t = tagInput.trim();
@@ -199,7 +200,7 @@ export function VendorProfileEdit({ vendor, user, onBack, onSaved }) {
             )}
           </div>
           <h2 className="text-2xl font-bold flex items-center gap-3">
-            <Briefcase className="w-7 h-7 text-emerald-400" /> 商戶專頁管理 (Profile Builder)
+            <Briefcase className="w-7 h-7 text-emerald-400" /> 商戶專頁管理
           </h2>
           <p className="text-emerald-100 mt-2 text-sm">
             完善你的專頁資料及上載最新作品。價格範圍會直接影響 AI 智能配對嘅結果。
@@ -446,11 +447,12 @@ export function VendorProfileEdit({ vendor, user, onBack, onSaved }) {
               </div>
 
               <div>
-                <label className="block text-sm font-bold text-slate-700 mb-1">起步價</label>
+                <label htmlFor="vendor-price-min" className="block text-sm font-bold text-slate-700 mb-1">起步價</label>
                 <input
+                  id="vendor-price-min"
                   type="text"
                   inputMode="numeric"
-                  placeholder="8,000"
+                  placeholder="例如 8000"
                   className="w-full p-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-300 outline-none"
                   value={priceMin}
                   onChange={(e) => {
@@ -461,9 +463,11 @@ export function VendorProfileEdit({ vendor, user, onBack, onSaved }) {
               </div>
 
               <div>
-                <label className="block text-sm font-bold text-slate-700 mb-1">
-                  最高價{' '}
-                  <label className="inline-flex items-center gap-1 text-xs font-normal text-slate-500 cursor-pointer ml-1">
+                <div className="flex items-center gap-2 mb-1">
+                  <label htmlFor="vendor-price-max" className="text-sm font-bold text-slate-700">
+                    最高價
+                  </label>
+                  <label className="inline-flex items-center gap-1 text-xs font-normal text-slate-500 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={isOpenEnded}
@@ -472,11 +476,12 @@ export function VendorProfileEdit({ vendor, user, onBack, onSaved }) {
                     />
                     無上限
                   </label>
-                </label>
+                </div>
                 <input
+                  id="vendor-price-max"
                   type="text"
                   inputMode="numeric"
-                  placeholder={isOpenEnded ? '∞' : '18,000'}
+                  placeholder={isOpenEnded ? '無上限' : '例如 18000'}
                   disabled={isOpenEnded}
                   className="w-full p-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-300 outline-none disabled:bg-slate-100 disabled:text-slate-400"
                   value={priceMax}
@@ -492,8 +497,8 @@ export function VendorProfileEdit({ vendor, user, onBack, onSaved }) {
               <DollarSign className="w-5 h-5 text-emerald-600 flex-shrink-0" />
               <div className="text-sm">
                 <span className="text-slate-500 mr-2">客人睇到：</span>
-                <span className="font-bold text-emerald-800">
-                  {formatVendorPrice(livePreview)}
+                <span className="font-bold text-emerald-800" data-testid="vendor-price-preview" aria-live="polite">
+                  {pricePreview}
                 </span>
               </div>
             </div>

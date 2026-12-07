@@ -6,7 +6,7 @@ export function TabNav({ userRole, currentView, isPremium, helperPerms, onNaviga
   // surfaced in the role-switcher pill row (RoleSimulator.jsx), not here.
   const tabs = tabsForRole(userRole, helperPerms, false);
   return (
-    <div className="flex space-x-1 overflow-x-auto custom-scrollbar">
+    <div className="flex flex-wrap lg:flex-nowrap lg:overflow-x-auto gap-x-1" role="tablist" aria-label="婚禮專案">
       {tabs.map(([view, label]) => {
         // Owner uses rose palette, reception/helper uses indigo, vendor uses emerald
         const color = userRole === 'owner' ? 'rose' : userRole === 'vendor' ? 'emerald' : 'indigo';
@@ -41,7 +41,9 @@ function NavTab({ current, view, onClick, color, children }) {
   return (
     <button
       onClick={() => onClick(view)}
-      className={`px-4 py-3 text-sm font-bold border-b-[3px] whitespace-nowrap flex items-center gap-1 ${
+      role="tab"
+      aria-selected={active}
+      className={`px-2.5 sm:px-4 py-2 sm:py-3 text-sm font-bold border-b-[3px] whitespace-nowrap flex items-center gap-1 ${
         active
           ? `${palette.border} ${palette.text}`
           : 'border-transparent text-slate-500 hover:text-slate-800'
