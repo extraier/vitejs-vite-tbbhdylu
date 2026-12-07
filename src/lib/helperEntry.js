@@ -47,3 +47,59 @@ function isHelperEntryCandidate(input) {
   }
   return true;
 }
+
+// 2026-12-07 — A couple who signs up from the landing page (新人 /
+// #signup) has no wedding yet. Without a marker they would land on
+// 「尚未收到邀請」. LoginScreen sets a session marker before sign-up;
+// App moves it to a per-uid localStorage flag once the uid is known,
+// so the choice also survives later visits.
+const COUPLE_SIGNUP_KEY = 'std-couple-signup';
+const coupleLobbyKey = (uid) => `std-couple-lobby:${uid}`;
+
+export function markCoupleSignup(storage = globalThis.sessionStorage) {
+  try {
+    storage?.setItem(COUPLE_SIGNUP_KEY, '1');
+  } catch {
+    // storage unavailable (private mode); the waiting screen still has a button
+  }
+}
+
+export function clearCoupleSignup(storage = globalThis.sessionStorage) {
+  try {
+    storage?.removeItem(COUPLE_SIGNUP_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+export function rememberCoupleLobby(
+  uid,
+  local = globalThis.localStorage,
+) {
+  if (!uid) return;
+  try {
+    local?.setItem(coupleLobbyKey(uid), '1');
+  } catch {
+    // ignore
+  }
+}
+
+// Returns true when this uid has chosen (or signed up for) the couple
+// lobby. A pending sign-up marker is moved onto the uid.
+export function readCoupleLobbyChoice(
+  uid,
+  session = globalThis.sessionStorage,
+  local = globalThis.localStorage,
+) {
+  if (!uid) return false;
+  try {
+    if (session?.getItem(COUPLE_SIGNUP_KEY) === '1') {
+      session.removeItem(COUPLE_SIGNUP_KEY);
+      rememberCoupleLobby(uid, local);
+      return true;
+    }
+    return local?.getItem(coupleLobbyKey(uid)) === '1';
+  } catch {
+    return false;
+  }
+}

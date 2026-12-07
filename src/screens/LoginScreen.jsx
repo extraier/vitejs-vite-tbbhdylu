@@ -1,3 +1,4 @@
+import { markCoupleSignup, clearCoupleSignup } from '../lib/helperEntry';
 import { useState, useEffect } from 'react';
 import { evaluatePassword, PASSWORD_RULES } from '../lib/passwordValidation';
 import { readUiLang, writeUiLang } from '../lib/uiLang';
@@ -161,6 +162,11 @@ export function LoginScreen({ onGoogleLogin, onEmailLogin, onEmailRegister, onPa
     if (defaultMode && mode !== defaultMode) setMode(defaultMode);
   }, [defaultMode]);
 
+  // Sign-up from this screen is the couple path (vendors use their own
+  // card). Invite links (helper / partner) are excluded so an invited
+  // helper is not marked as a couple.
+  const isCoupleSignup = !inviteMessage && !readOnlyEmail;
+
   const submitEmail = async (e) => {
     e.preventDefault();
     setError(null);
@@ -184,9 +190,11 @@ export function LoginScreen({ onGoogleLogin, onEmailLogin, onEmailRegister, onPa
       if (mode === 'signin') {
         await withAuthTimeout(onEmailLogin(email, password));
       } else {
+        if (isCoupleSignup) markCoupleSignup();
         await withAuthTimeout(onEmailRegister(email, password));
       }
     } catch (err) {
+      clearCoupleSignup();
       setError(authErrorMessage(err, lang));
     } finally {
       setBusy(false);
@@ -214,8 +222,10 @@ export function LoginScreen({ onGoogleLogin, onEmailLogin, onEmailRegister, onPa
     setError(null);
     setBusy(true);
     try {
+      if (mode === 'signup' && isCoupleSignup) markCoupleSignup();
       await withAuthTimeout(onGoogleLogin());
     } catch (err) {
+      clearCoupleSignup();
       setError(authErrorMessage(err, lang));
     } finally {
       setBusy(false);

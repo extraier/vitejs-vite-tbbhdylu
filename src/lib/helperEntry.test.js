@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { shouldHoldForHelperEntry, shouldShowHelperWaitingScreen } from './helperEntry';
+import {
+  shouldHoldForHelperEntry,
+  shouldShowHelperWaitingScreen,
+  markCoupleSignup,
+  readCoupleLobbyChoice,
+  rememberCoupleLobby,
+} from './helperEntry';
 
 const signedIn = {
   isGuestMode: false,
@@ -104,5 +110,38 @@ describe('shouldHoldForHelperEntry', () => {
       isVendor: true,
       eventsLoading: true,
     })).toBe(false);
+  });
+});
+
+describe('couple sign-up marker', () => {
+  const mem = () => {
+    const m = new Map();
+    return {
+      getItem: (k) => (m.has(k) ? m.get(k) : null),
+      setItem: (k, v) => m.set(k, String(v)),
+      removeItem: (k) => m.delete(k),
+    };
+  };
+
+  it('moves a pending couple sign-up onto the new uid and keeps it', () => {
+    const session = mem();
+    const local = mem();
+    markCoupleSignup(session);
+    expect(readCoupleLobbyChoice('u1', session, local)).toBe(true);
+    // marker consumed, but the per-uid choice survives a new session
+    expect(session.getItem('std-couple-signup')).toBe(null);
+    expect(readCoupleLobbyChoice('u1', mem(), local)).toBe(true);
+    expect(readCoupleLobbyChoice('u2', mem(), local)).toBe(false);
+  });
+
+  it('is false without a marker or a remembered choice', () => {
+    expect(readCoupleLobbyChoice('u1', mem(), mem())).toBe(false);
+    expect(readCoupleLobbyChoice(null, mem(), mem())).toBe(false);
+  });
+
+  it('remembers an explicit lobby choice per uid', () => {
+    const local = mem();
+    rememberCoupleLobby('u3', local);
+    expect(readCoupleLobbyChoice('u3', mem(), local)).toBe(true);
   });
 });

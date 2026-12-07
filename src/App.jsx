@@ -36,7 +36,12 @@ import { nextVendorView } from './lib/vendorRoute';
 import { authEntryState, signedInVendorHashTarget } from './lib/authEntry';
 import { captureVendorInvite, pendingInviteRecord } from './lib/vendorInviteLink';
 import { eventsListPending } from './lib/eventsListPending';
-import { shouldHoldForHelperEntry, shouldShowHelperWaitingScreen } from './lib/helperEntry';
+import {
+  shouldHoldForHelperEntry,
+  shouldShowHelperWaitingScreen,
+  readCoupleLobbyChoice,
+  rememberCoupleLobby,
+} from './lib/helperEntry';
 import { legalNoticeKey } from './lib/legalNotice';
 
 // ─── onSnapshot import retention (defensive, no longer load-bearing) ────
@@ -566,12 +571,12 @@ export default function App() {
       setChoseCoupleLobby(false);
       return;
     }
-    try {
-      setChoseCoupleLobby(sessionStorage.getItem(`std-couple-lobby:${user.uid}`) === '1');
-    } catch {
+    if (user.isAnonymous) {
       setChoseCoupleLobby(false);
+      return;
     }
-  }, [user?.uid]);
+    setChoseCoupleLobby(readCoupleLobbyChoice(user.uid));
+  }, [user?.uid, user?.isAnonymous]);
   const [currentView, setCurrentView] = useState(
     guest.isGuestMode ? 'guest-portal' : 'events-dashboard',
   );
@@ -2883,9 +2888,6 @@ export default function App() {
 
   // ---- Handlers ----
   const handleLogout = async () => {
-    try {
-      if (user?.uid) sessionStorage.removeItem(`std-couple-lobby:${user.uid}`);
-    } catch {}
     await logout();
     setChoseCoupleLobby(false);
     setCurrentEvent(null);
@@ -4292,9 +4294,7 @@ export default function App() {
     choseCoupleLobby,
   };
   const openCoupleLobby = () => {
-    try {
-      if (user?.uid) sessionStorage.setItem(`std-couple-lobby:${user.uid}`, '1');
-    } catch {}
+    rememberCoupleLobby(user?.uid);
     setChoseCoupleLobby(true);
     setUserRole('owner');
     setCurrentEvent(null);

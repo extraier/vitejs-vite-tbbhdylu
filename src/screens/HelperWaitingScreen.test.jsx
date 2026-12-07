@@ -57,7 +57,7 @@ describe('HelperWaitingScreen', () => {
       />,
     );
     expect(screen.getByText('尚未收到邀請')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '我係新人，去總大堂建立婚禮' }));
+    fireEvent.click(screen.getByRole('button', { name: '我係新人，建立婚禮' }));
     expect(onCreateWedding).toHaveBeenCalledTimes(1);
   });
 });

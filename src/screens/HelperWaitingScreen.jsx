@@ -76,9 +76,9 @@ function CoupleLobbyLink({ onCreateWedding }) {
     <button
       type="button"
       onClick={onCreateWedding}
-      className="mt-3 w-full border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 font-bold py-3 rounded-xl transition-colors"
+      className="mt-4 w-full bg-rose-600 hover:bg-rose-700 text-white font-bold py-3 rounded-xl transition-colors"
     >
-      我係新人，去總大堂建立婚禮
+      我係新人，建立婚禮
     </button>
   );
 }
@@ -124,10 +124,10 @@ function EmptyState({ onCreateWedding }) {
         <br />
         請聯絡主人 (新人) 並確認你使用的電郵與邀請相同。
       </p>
+      <CoupleLobbyLink onCreateWedding={onCreateWedding} />
       <div className="mt-6 p-3 bg-indigo-50 border border-indigo-100 rounded-lg text-xs text-indigo-700">
         💡 如果你已經收到邀請但用錯了電郵登入，請先登出再用邀請電郵重新註冊。
       </div>
-      <CoupleLobbyLink onCreateWedding={onCreateWedding} />
     </div>
   );
 }
