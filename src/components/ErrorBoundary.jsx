@@ -16,7 +16,7 @@
 
 import React from 'react';
 import { signOut } from 'firebase/auth';
-import { auth } from '../lib/firebase';
+import { auth } from '../lib/firebaseAuth';
 
 export class ErrorBoundary extends React.Component {
   constructor(props) {

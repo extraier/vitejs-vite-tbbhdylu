@@ -6,39 +6,9 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { visualizer } from 'rollup-plugin-visualizer'
 import { lucideDeepImportsPlugin } from './vite-plugins/lucideDeepImports.js'
+import { vendorChunk } from './vite-plugins/vendorChunk.js'
 
 const shouldAnalyze = process.env.ANALYZE === '1'
-
-// Bucketize a module id into a vendor chunk name. Returns
-// undefined for app code (so Vite handles it normally).
-//
-// Firebase sub-packages share a chunk because most modules
-// import 2-3 of them and we want them to land in the same
-// browser cache entry.
-function vendorChunk(id: string): string | undefined {
-  if (id.includes('node_modules')) {
-    if (
-      id.includes('/firebase/') ||
-      id.endsWith('/firebase') ||
-      id.endsWith('/firebase/app') ||
-      id.endsWith('/firebase/auth')
-    ) {
-      return 'firebase-vendor'
-    }
-    if (id.includes('/firebase/firestore')) return 'firebase-firestore'
-    if (id.includes('/firebase/functions')) return 'firebase-functions'
-    if (id.includes('/firebase/storage')) return 'firebase-storage'
-    if (
-      id.includes('/react/') ||
-      id.includes('/react-dom/') ||
-      id.endsWith('/react') ||
-      id.endsWith('/react-dom')
-    ) {
-      return 'react-vendor'
-    }
-  }
-  return undefined
-}
 
 export default defineConfig(({ command }) => ({
   plugins: [

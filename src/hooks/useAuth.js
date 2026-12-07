@@ -51,8 +51,19 @@ import {
 } from 'firebase/auth';
 import { resolveHelperInviteEmail } from '../lib/helperInviteLink';
 import { passwordResetActionCodeSettings } from '../lib/passwordReset';
-import { httpsCallable } from 'firebase/functions';
-import { auth, functions } from '../lib/firebase';
+import { auth } from '../lib/firebaseAuth';
+
+// Functions is loaded only when a signed-in action needs it.
+// A static import would pull the Functions SDK into the landing
+// page's first-load graph.
+async function callCloudFunction(name, data) {
+  const [{ httpsCallable }, { functions }] = await Promise.all([
+    import('firebase/functions'),
+    import('../lib/firebaseFunctions'),
+  ]);
+  const fn = httpsCallable(functions, name);
+  return fn(data);
+}
 
 // 2026-07-29 — referral attribution. When a new user lands on
 // savetheday.io via `?ref=STD-XXXXX`, we stash the code in
@@ -117,8 +128,7 @@ async function applyStashedReferral(user) {
   if (!code) return;
   if (!user || user.isAnonymous) return;
   try {
-    const fn = httpsCallable(functions, 'applyReferralAttribution');
-    const result = await fn({ code });
+    const result = await callCloudFunction('applyReferralAttribution', { code });
     // eslint-disable-next-line no-console
     console.info(
       '[useAuth] referral attribution applied:',
@@ -484,8 +494,7 @@ export function useAuth() {
     if (u.emailVerified) {
       throw new Error('Email is already verified');
     }
-    const fn = httpsCallable(functions, 'sendBrandedVerificationV2');
-    await fn();
+    await callCloudFunction('sendBrandedVerificationV2');
   };
 
   return {
