@@ -10,7 +10,7 @@
     "deploy": "firebase deploy --only functions",
     "logs": "firebase functions:log",
     "test": "vitest run --no-coverage",
-    "test:rules": "FIRESTORE_RULES_TEST=1 vitest run --no-coverage test/firestore.rules.test.ts"
+    "test:rules": "FIRESTORE_RULES_TEST=1 vitest run --no-coverage test/firestore.rules.test.ts test/weddingDay.rules.test.ts"
   },
   "engines": {
     "node": "22"
