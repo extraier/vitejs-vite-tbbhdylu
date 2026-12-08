@@ -71,7 +71,7 @@ import { guestPhotoRejection } from './lib/guestPhotoFile';
 import { resolveGuestPhotoTarget } from './lib/guestPhotoTarget';
 import { recordTaskStatusUpdate } from './lib/taskUpdates';
 import { resolveCheckInEvent, resolveCheckInOwner } from './lib/checkInTarget';
-import { commitReceptionCheckIn } from './lib/receptionCheckIn';
+import { commitReceptionCheckIn, newGuestCode } from './lib/receptionCheckIn';
 import { tableLabelForGuest } from './lib/seatingPure';
 import {
   getCachedTables,
@@ -3399,7 +3399,7 @@ export default function App() {
   const handleAddGuest = async (e) => {
     e.preventDefault();
     if (!user || !currentEvent || !newGuestForm.name) return;
-    const guestId = Math.random().toString(36).substring(2, 8).toUpperCase();
+    const guestId = newGuestCode();
     // 2026-07-18 — Coerce empty tableNumber → '未分配' at write time so
     // the data layer stays consistent. Form shows blank, doc stores the
     // sentinel.
@@ -3459,7 +3459,7 @@ export default function App() {
     }
 
     // Parent gets its own random guestId; children reference it.
-    const parentGuestId = Math.random().toString(36).substring(2, 8).toUpperCase();
+    const parentGuestId = newGuestCode();
     const batch = writeBatch(db);
     // 2026-07-27 — Migrated to event-scoped path.
     const guestsCol = collection(db, 'artifacts', appId, 'users', dataOwnerUid, 'events', currentEvent.id, 'guests');
@@ -3482,7 +3482,7 @@ export default function App() {
 
     // Member rows (one per actual attendee)
     for (const mName of memberNames) {
-      const childGuestId = Math.random().toString(36).substring(2, 8).toUpperCase();
+      const childGuestId = newGuestCode();
       const childRef = doc(guestsCol);
       batch.set(childRef, {
         eventId: currentEvent.id,
