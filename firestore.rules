@@ -1422,7 +1422,8 @@ match /{path=**}/events/{eventId} {
           // list this instead of /guests.
           match /guestDirectory/{guestDocId} {
             allow get, list: if isOwnerOrAnyCoOwner(ownerUid)
-              || hasHelperPerm(ownerUid, eventId, 'canViewGuestList');
+              || hasHelperPerm(ownerUid, eventId, 'canViewGuestList')
+              || hasHelperPerm(ownerUid, eventId, 'canScan');
             allow create, update, delete: if false;
           }
 
@@ -1484,7 +1485,10 @@ match /{path=**}/events/{eventId} {
             allow create: if isSignedIn()
               && request.resource.data.keys().hasAll(['guestId', 'helperUid', 'scannedAt'])
               && request.resource.data.helperUid == request.auth.uid
-              && hasHelperPerm(ownerUid, eventId, 'canScan');
+              && (
+                isOwnerOrAnyCoOwner(ownerUid)
+                || hasHelperPerm(ownerUid, eventId, 'canScan')
+              );
             allow update, delete: if false;
           }
 
