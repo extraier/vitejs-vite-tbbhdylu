@@ -12,6 +12,7 @@ import { db, appId } from '../lib/firebase';
 import {
   validatePublicUrl,
   fetchPublicSnapshot,
+  findSeatReadFailure,
   findSeatRowsPath,
   matchGuestName,
   readRedactedAssignmentsCache,
@@ -65,8 +66,8 @@ function FindSeatPage() {
         } else {
           setStatus('error');
         }
-      } catch {
-        if (!cancelled) setStatus('error');
+      } catch (err) {
+        if (!cancelled) setStatus(findSeatReadFailure(err));
       }
     })();
     return () => { cancelled = true; };

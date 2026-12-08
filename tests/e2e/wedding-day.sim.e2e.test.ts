@@ -125,11 +125,11 @@ test.describe('wedding day', () => {
       await bad.page.goto('/?find-seat=abc');
       await expect(bad.page.getByText('連結無效')).toBeVisible();
       await bad.page.goto('/?find-seat=this-token-does-not-exist-at-all');
-      // A missing chart fails the rules read (resource is null), so the
-      // page shows the network error rather than the not-found copy.
-      await expect(bad.page.getByText(/搵唔到呢個座位表|載入失敗/)).toBeVisible();
+      // Rules deny a missing or expired chart, so the page treats
+      // permission-denied as not-found.
+      await expect(bad.page.getByText('搵唔到呢個座位表')).toBeVisible();
       await bad.page.goto(manifest.expiredFindSeatUrl);
-      await expect(bad.page.getByText(/已經過咗期|載入失敗/)).toBeVisible();
+      await expect(bad.page.getByText(/已經過咗期|搵唔到呢個座位表/)).toBeVisible();
     } finally {
       await bad.context.close();
     }

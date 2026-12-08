@@ -98,7 +98,6 @@ beforeEach(async () => {
     await setDoc(doc(db, `${base}/guestDirectory/g-1`), {
       guestId: 'G0001',
       name: '陳小明',
-      phone: '+85290000001',
       tableNumber: '主家1',
       hasAttended: false,
     });
@@ -194,7 +193,15 @@ describe.skipIf(skipEmulator)('wedding day rules 19 — helper reception', () =>
   it('a scan helper can check in and read the directory, not gifts', async () => {
     const helper = env.authenticatedContext(helperUid).firestore();
     const directory = await getDoc(doc(helper, `${base}/guestDirectory/g-1`));
-    expect(directory.data()?.phone).toBe('+85290000001');
+    expect(directory.data()).toEqual({
+      guestId: 'G0001',
+      name: '陳小明',
+      tableNumber: '主家1',
+      hasAttended: false,
+    });
+    expect(directory.data()).not.toHaveProperty('phone');
+    expect(directory.data()).not.toHaveProperty('email');
+    expect(directory.data()).not.toHaveProperty('notes');
     await assertSucceeds(getDocs(collection(helper, `${base}/guestDirectory`)));
     await assertFails(getDocs(collection(helper, `${base}/guests`)));
     await assertFails(getDoc(doc(helper, `${base}/guestGifts/g-1`)));
@@ -211,6 +218,10 @@ describe.skipIf(skipEmulator)('wedding day rules 19 — helper reception', () =>
       helperUid,
       scannedAt: Date.now(),
     }));
+    const scan = await getDoc(doc(helper, `${base}/scanLog/scan-1`));
+    expect(scan.data()?.guestId).toBe('G0001');
+    const guest = env.authenticatedContext(guestUid).firestore();
+    await assertFails(getDoc(doc(guest, `${base}/scanLog/scan-1`)));
   });
 
   it('a revoked helper cannot check in', async () => {

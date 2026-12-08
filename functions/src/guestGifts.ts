@@ -3,9 +3,11 @@
  *
  * guestGifts/{guestId} is the enforced store (rules require
  * canViewGiftAmount, ownership, or the guest's own link).
- * guestDirectory/{guestId} is a sanitized projection helpers
- * without that permission can list. Client writes to both are
- * denied; this module uses the Admin SDK.
+ * guestDirectory/{guestId} is a reception projection (name, table,
+ * attendance, and the ids the scanner needs). Phone, email, notes,
+ * and gift amounts are not copied. Client writes are denied; this
+ * module uses the Admin SDK. Existing directory docs keep old
+ * fields until scripts/backfill-guest-directory.mjs rewrites them.
  */
 
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
@@ -16,7 +18,7 @@ import {
   hasLegacyGiftFields,
   legacyGiftRecord,
   shouldReplaceGiftDoc,
-  stripGiftFields,
+  receptionDirectoryProjection,
 } from './guestGifts.pure';
 
 const db = getFirestore();
@@ -93,7 +95,7 @@ export const splitEventGuestGifts = onCall(
 
     for (const guest of guestSnap.docs) {
       const data = guest.data() || {};
-      batch.set(directoryDoc(APP_ID, ownerUid, eventId, guest.id), stripGiftFields(data));
+      batch.set(directoryDoc(APP_ID, ownerUid, eventId, guest.id), receptionDirectoryProjection(data));
       ops += 1;
       const legacy = legacyGiftRecord(data);
       if (legacy && shouldReplaceGiftDoc(existingGifts.get(guest.id), legacy)) {
@@ -138,7 +140,7 @@ export const onGuestGiftFieldsWritten = onDocumentWritten(
     const data = after.data() || {};
     const legacy = legacyGiftRecord(data);
     const writes: Promise<unknown>[] = [
-      dirRef.set(stripGiftFields(data)),
+      dirRef.set(receptionDirectoryProjection(data)),
     ];
     if (legacy) {
       const giftRef = giftDoc(appId, ownerUid, eventId, guestId);

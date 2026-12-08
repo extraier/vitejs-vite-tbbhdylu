@@ -248,6 +248,25 @@ export async function fetchPublicSnapshot(
   return { ok: true, snap: data };
 }
 
+/**
+ * A missing or expired chart fails the rules read (resource is null
+ * or expiresAt is in the past), so the client sees permission-denied
+ * instead of an empty snapshot. That is the not-found copy, not a
+ * network failure.
+ */
+export function findSeatReadFailure(err: unknown): 'not_found' | 'error' {
+  const code = String((err as { code?: string } | null)?.code || '');
+  const message = String((err as { message?: string } | null)?.message || '');
+  if (
+    code === 'permission-denied'
+    || code.endsWith('/permission-denied')
+    || message.includes('permission-denied')
+  ) {
+    return 'not_found';
+  }
+  return 'error';
+}
+
 // ---- V2: redacted assignments + name-search --------------------------
 // (2026-09-20 — P13.4.5 V2)
 

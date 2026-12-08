@@ -8,6 +8,7 @@ import {
   validatePublicUrl,
   buildFindSeatUrl,
   fetchPublicSnapshot,
+  findSeatReadFailure,
 } from './findSeatPure';
 
 describe('generateFindSeatToken', () => {
@@ -202,6 +203,15 @@ describe('fetchPublicSnapshot', () => {
     expect(out.ok).toBe(false);
     if (!out.ok) expect(out.reason).toBe('malformed_token');
     expect(fetched).toBe(false);
+  });
+});
+
+describe('findSeatReadFailure', () => {
+  it('maps a rules denial to the not-found copy', () => {
+    expect(findSeatReadFailure({ code: 'permission-denied' })).toBe('not_found');
+    expect(findSeatReadFailure({ code: 'firestore/permission-denied' })).toBe('not_found');
+    expect(findSeatReadFailure({ message: 'Missing or insufficient permissions.' })).toBe('error');
+    expect(findSeatReadFailure({ code: 'unavailable' })).toBe('error');
   });
 });
 

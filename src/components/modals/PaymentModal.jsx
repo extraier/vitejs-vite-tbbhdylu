@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { CreditCard, X, QrCode, Copy, Check, AlertCircle } from 'lucide-react';
 import { collection, query, onSnapshot } from 'firebase/firestore';
 import { db, appId } from '../../lib/firebase';
@@ -21,6 +21,8 @@ export function PaymentModal({ isOpen, onClose, onSend, ownerUid, eventId, onCop
   const [redPackets, setRedPackets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [copiedId, setCopiedId] = useState(null);
+  const [sending, setSending] = useState(false);
+  const sendingRef = useRef(false);
 
   useEffect(() => {
     if (!isOpen || !ownerUid || !eventId) {
@@ -61,6 +63,18 @@ export function PaymentModal({ isOpen, onClose, onSend, ownerUid, eventId, onCop
   // the same value on all their QRs, but we honour whatever the
   // owner uploaded first).
   const firstSuggested = redPackets.find((r) => r.suggested)?.suggested;
+
+  async function handleSend(amount) {
+    if (sendingRef.current) return;
+    sendingRef.current = true;
+    setSending(true);
+    try {
+      await onSend(amount);
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
+    }
+  }
 
   async function handleCopy(rp) {
     if (!rp?.qrUrl) return;
@@ -116,10 +130,12 @@ export function PaymentModal({ isOpen, onClose, onSend, ownerUid, eventId, onCop
             {SUGGESTED_AMOUNTS.map((amount) => (
               <button
                 key={amount}
-                onClick={() => onSend(amount)}
-                className="bg-slate-50 border border-slate-200 py-2 rounded-lg font-bold text-slate-700 hover:bg-rose-50 hover:border-rose-300"
+                type="button"
+                disabled={sending}
+                onClick={() => handleSend(amount)}
+                className="bg-slate-50 border border-slate-200 py-2 rounded-lg font-bold text-slate-700 hover:bg-rose-50 hover:border-rose-300 disabled:opacity-50 disabled:pointer-events-none"
               >
-                ${amount}
+                {sending ? '發送中…' : `$${amount}`}
               </button>
             ))}
           </div>

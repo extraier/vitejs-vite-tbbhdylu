@@ -23,6 +23,7 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { receptionDirectoryProjection } from './receptionDirectory.mjs';
 
 export const PROJECT_ID = 'demo-savetheday-wedding';
 export const APP_ID = 'savetheday-production';
@@ -79,16 +80,6 @@ export function buildInvitationUrl(origin, ownerUid, eventId, guestId) {
   return `${origin}/?o=${encodeURIComponent(ownerUid)}&e=${encodeURIComponent(eventId)}&g=${encodeURIComponent(guestId)}`;
 }
 
-function stripGiftFields(data) {
-  const out = {};
-  for (const [key, value] of Object.entries(data)) {
-    if (key === 'giftAmount' || key === 'hasGifted' || key === 'lastGiftedAt') continue;
-    if (value === undefined) continue;
-    out[key] = value;
-  }
-  return out;
-}
-
 function buildRoster() {
   const guests = [];
   for (let i = 0; i < 360; i += 1) {
@@ -116,6 +107,7 @@ function buildRoster() {
   guests[5].name = '陳開心🎉';
   guests[6].phone = '+85291234567';
   guests[6].email = 'guest6@wedding.test';
+  guests[6].notes = '忌口：海鮮';
 
   for (let i = 10; i <= 14; i += 1) {
     guests[i].rsvpStatus = 'declined';
@@ -357,9 +349,13 @@ async function main() {
       rsvpStatus: guest.rsvpStatus,
       rsvpPartySize: guest.rsvpPartySize,
       hasAttended: false,
+      notes: guest.notes || '',
     };
     await queue(eventRef.collection('guests').doc(guest.docId), docData);
-    await queue(eventRef.collection('guestDirectory').doc(guest.docId), stripGiftFields(docData));
+    await queue(
+      eventRef.collection('guestDirectory').doc(guest.docId),
+      receptionDirectoryProjection(docData),
+    );
     if (guest.tableId) {
       await queue(eventRef.collection('tableAssignments').doc(guest.docId), {
         guestId: guest.docId,

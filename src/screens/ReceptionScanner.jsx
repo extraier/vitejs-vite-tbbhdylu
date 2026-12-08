@@ -264,7 +264,7 @@ export function ReceptionScanner({
       kind,
       name,
       detail,
-      id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      id: globalThis.crypto?.randomUUID?.() || `${Date.now()}`,
     });
     if (feedbackTimer.current) clearTimeout(feedbackTimer.current);
     feedbackTimer.current = setTimeout(() => setFeedback(null), 2200);

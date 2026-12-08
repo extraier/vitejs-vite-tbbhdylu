@@ -32,7 +32,7 @@ import {
   Package,
   MessageCircle,
 } from 'lucide-react';
-import { collection, doc, query, updateDoc, where } from 'firebase/firestore';
+import { collection, doc, limit, orderBy, query, updateDoc, where } from 'firebase/firestore';
 import { db, appId } from '../lib/firebase';
 import { useFirestoreCollection } from '../hooks/useFirestoreCollection';
 import { useToast } from '../hooks/useToast';
@@ -195,6 +195,17 @@ export function HelperDashboard({
   const helperGuests = useMemo(
     () => mergeGuestGifts(helperGuestRows, perms.canViewGiftAmount ? helperGiftDocs : [], perms),
     [helperGuestRows, helperGiftDocs, perms],
+  );
+  const canReadScanLog = perms.canScan === true;
+  const { data: helperScans = [] } = useFirestoreCollection(
+    ownerUid && canReadScanLog && helperAssignment?.eventId
+      ? query(
+          collection(db, 'artifacts', appId, 'users', ownerUid, 'events', helperAssignment.eventId, 'scanLog'),
+          orderBy('scannedAt', 'desc'),
+          limit(50),
+        )
+      : null,
+    [ownerUid, canReadScanLog, helperAssignment?.eventId],
   );
   useEffect(() => {
     if (!ownerUid || !helperAssignment?.eventId || !perms.canViewGuestList) return undefined;
@@ -369,7 +380,7 @@ export function HelperDashboard({
               ownerUid={ownerUid}
               eventId={helperAssignment?.eventId || null}
               eventGuests={helperGuests}
-              recentScans={recentScans}
+              recentScans={canReadScanLog ? helperScans : recentScans}
               onCheckIn={onCheckIn}
               onManualCheckIn={onManualCheckIn}
             />
