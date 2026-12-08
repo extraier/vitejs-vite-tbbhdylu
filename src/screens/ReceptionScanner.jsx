@@ -50,6 +50,10 @@ export function ReceptionScanner({
   const [searchOpen, setSearchOpen] = useState(false);
   const [feedback, setFeedback] = useState(null); // { kind: 'ok'|'warn', name, table, at, id }
   const feedbackTimer = useRef(null);
+  // Same phone can decode one QR several times before the guest
+  // snapshot flips hasAttended. Block the repeat locally. A failed
+  // write releases the key so staff can try again.
+  const pendingCheckIns = useRef(new Set());
 
   // 2026-08-25 — Manus P9: optional Web Audio success chime.
   // Browsers require a user gesture before audio can start; we
@@ -118,6 +122,7 @@ export function ReceptionScanner({
       .filter((g) =>
         (g.name || '').toLowerCase().includes(q) ||
         (g.guestId || '').toLowerCase().includes(q) ||
+        (g.tableNumber || '').toLowerCase().includes(q) ||
         (g.table || '').toLowerCase().includes(q),
       )
       .slice(0, 8);
@@ -206,6 +211,29 @@ export function ReceptionScanner({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  function beginCheckIn(guest, submit) {
+    const key = guest.id || guest.guestId;
+    const table = guestTableLabel(guest);
+    if ((key && pendingCheckIns.current.has(key)) || guest.hasAttended) {
+      flashFeedback({
+        kind: 'warn',
+        name: guest.name || guest.guestId,
+        detail: `已報到過${table ? ` · 桌號 ${table}` : ''}`,
+      });
+      return;
+    }
+    if (key) pendingCheckIns.current.add(key);
+    playSuccessChime({ context: audioContextRef.current });
+    flashFeedback({
+      kind: 'ok',
+      name: guest.name || guest.guestId,
+      detail: table || '未分配桌',
+    });
+    Promise.resolve(submit?.(guest)).catch(() => {
+      if (key) pendingCheckIns.current.delete(key);
+    });
+  }
+
   function handleScanResult(data) {
     const result = resolveScan({
       raw: data,
@@ -214,14 +242,7 @@ export function ReceptionScanner({
       eventGuests,
     });
     if (result.kind === 'checkin') {
-      // Audio cue first; visual feedback must not depend on it.
-      playSuccessChime({ context: audioContextRef.current });
-      flashFeedback({
-        kind: 'ok',
-        name: result.guest.name || result.guest.guestId,
-        detail: result.guest.table,
-      });
-      onCheckIn?.(result.guest);
+      beginCheckIn(result.guest, onCheckIn);
       return;
     }
     flashFeedback({ kind: 'warn', name: result.name, detail: result.detail });
@@ -252,22 +273,7 @@ export function ReceptionScanner({
   function handleManualPick(guest) {
     setSearchOpen(false);
     setSearchQuery('');
-    if (guest.hasAttended) {
-      flashFeedback({
-        kind: 'warn',
-        name: guest.name || guest.guestId,
-        detail: '已報到過',
-      });
-      return;
-    }
-    // Audio cue first; visual feedback must not depend on it.
-    playSuccessChime({ context: audioContextRef.current });
-    flashFeedback({
-      kind: 'ok',
-      name: guest.name || guest.guestId,
-      detail: guest.table,
-    });
-    onManualCheckIn?.(guest);
+    beginCheckIn(guest, onManualCheckIn || onCheckIn);
   }
 
   return (
@@ -632,6 +638,14 @@ function CounterCard({ icon, label, value, tone, highlight }) {
   );
 }
 
+/** Table label stored on the guest row. Live data uses tableNumber. */
+export function guestTableLabel(guest) {
+  const raw = guest?.tableNumber ?? guest?.table ?? '';
+  const text = String(raw).trim();
+  if (!text || text === '未分配') return '';
+  return text;
+}
+
 /**
  * Pure resolution of a scan payload → a decision tree.
  *
@@ -712,10 +726,11 @@ export function resolveScan({
   }
 
   if (guest.hasAttended) {
+    const table = guestTableLabel(guest);
     return {
       kind: 'warn',
       name: guest.name || guest.guestId,
-      detail: `已報到過${guest.table ? ` · 桌號 ${guest.table}` : ''}`,
+      detail: `已報到過${table ? ` · 桌號 ${table}` : ''}`,
     };
   }
 
