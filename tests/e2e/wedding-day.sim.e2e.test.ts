@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { initializeApp, deleteApp, type FirebaseApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth, signInWithEmailAndPassword, signOut } from 'firebase/auth';
@@ -23,7 +24,19 @@ const SIM = process.env.WEDDING_SIM === '1';
 const BASE = process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:5173';
 const APP_ID = 'savetheday-production';
 
-if (SIM && /savetheday\.io|2377a/i.test(BASE)) {
+function isProductionTarget(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host === 'savetheday.io'
+      || host.endsWith('.savetheday.io')
+      || host === 'savetheday-2377a.firebaseapp.com'
+      || host === 'savetheday-2377a.firebasestorage.app';
+  } catch {
+    return false;
+  }
+}
+
+if (SIM && isProductionTarget(BASE)) {
   throw new Error(`Refusing to run the wedding simulation against ${BASE}`);
 }
 
@@ -62,7 +75,8 @@ type Manifest = {
 };
 
 function loadManifest(): Manifest {
-  const file = process.env.WEDDING_SEED_MANIFEST || '/tmp/wedding-seed.json';
+  const file = process.env.WEDDING_SEED_MANIFEST
+    || path.resolve('.wedding-sim/seed.json');
   return JSON.parse(readFileSync(file, 'utf8')) as Manifest;
 }
 

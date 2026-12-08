@@ -14,7 +14,17 @@ process.env.WEDDING_SIM = '1';
 process.env.PLAYWRIGHT_BASE_URL = 'http://127.0.0.1:5173';
 
 const baseURL = 'http://127.0.0.1:5173';
-if (/savetheday\.io/i.test(baseURL)) {
+
+function isProductionHost(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host === 'savetheday.io' || host.endsWith('.savetheday.io');
+  } catch {
+    return false;
+  }
+}
+
+if (isProductionHost(baseURL)) {
   throw new Error('Refusing to start the wedding simulation against production.');
 }
 

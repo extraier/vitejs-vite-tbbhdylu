@@ -7,13 +7,13 @@
 export function resolveCheckInOwner({
   row,
   userRole,
-  helperOwnerUid,
-  dataOwnerUid,
-  userUid,
+  helperOwner,
+  dataOwner,
+  signedIn,
 }) {
   if (row?.isGuestMode && row.qOwner) return row.qOwner;
-  if (userRole === 'helper' && helperOwnerUid) return helperOwnerUid;
-  return dataOwnerUid || userUid || null;
+  if (userRole === 'helper' && helperOwner) return helperOwner;
+  return dataOwner || signedIn || null;
 }
 
 export function resolveCheckInEvent({

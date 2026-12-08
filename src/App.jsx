@@ -3520,9 +3520,9 @@ export default function App() {
   const resolveGuestDocOwner = (row) => resolveCheckInOwner({
     row,
     userRole,
-    helperOwnerUid: helperActiveAssignment?.ownerUid,
-    dataOwnerUid,
-    userUid: user?.uid,
+    helperOwner: helperActiveAssignment?.ownerUid,
+    dataOwner: dataOwnerUid,
+    signedIn: user?.uid,
   });
   const resolveGuestEventId = (row) => resolveCheckInEvent({
     row,

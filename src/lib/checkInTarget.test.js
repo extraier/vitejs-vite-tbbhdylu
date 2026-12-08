@@ -6,9 +6,9 @@ describe('resolveCheckInOwner', () => {
     expect(resolveCheckInOwner({
       row: { id: 'gst-0020', eventId: 'wd-wedding' },
       userRole: 'helper',
-      helperOwnerUid: 'wd-owner-a',
-      dataOwnerUid: 'wd-helper-1',
-      userUid: 'wd-helper-1',
+      helperOwner: 'wd-owner-a',
+      dataOwner: 'wd-helper-1',
+      signedIn: 'wd-helper-1',
     })).toBe('wd-owner-a');
   });
 
@@ -16,9 +16,9 @@ describe('resolveCheckInOwner', () => {
     expect(resolveCheckInOwner({
       row: { isGuestMode: true, qOwner: 'wd-owner-a' },
       userRole: 'guest_portal',
-      helperOwnerUid: null,
-      dataOwnerUid: 'anon',
-      userUid: 'anon',
+      helperOwner: null,
+      dataOwner: 'anon',
+      signedIn: 'anon',
     })).toBe('wd-owner-a');
   });
 
@@ -26,9 +26,9 @@ describe('resolveCheckInOwner', () => {
     expect(resolveCheckInOwner({
       row: { id: 'gst-0020' },
       userRole: 'reception',
-      helperOwnerUid: null,
-      dataOwnerUid: 'wd-owner-a',
-      userUid: 'wd-owner-a',
+      helperOwner: null,
+      dataOwner: 'wd-owner-a',
+      signedIn: 'wd-owner-a',
     })).toBe('wd-owner-a');
   });
 });

@@ -35,5 +35,6 @@ vercel.json.bak
 
 # Hermes agent local planning / cache
 .hermes/
+.wedding-sim/
 coverage/
 test-results/

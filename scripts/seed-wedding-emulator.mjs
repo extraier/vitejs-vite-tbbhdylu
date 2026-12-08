@@ -504,7 +504,8 @@ async function main() {
     sampleCheckIn: highlight(guests[20]),
   };
 
-  const outPath = process.env.WEDDING_SEED_MANIFEST || '/tmp/wedding-seed.json';
+  const outPath = process.env.WEDDING_SEED_MANIFEST
+    || path.resolve('.wedding-sim/seed.json');
   await mkdir(path.dirname(outPath), { recursive: true });
   const body = JSON.stringify(manifest, null, 2);
   await writeFile(outPath, body);
