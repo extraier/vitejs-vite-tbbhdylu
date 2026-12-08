@@ -68,6 +68,7 @@ import { parseGuestParams } from './lib/guestMode';
 import { GUEST_LINK_ERROR_MESSAGE, guestPortalLinkProblem } from './lib/guestPortalLink';
 import { uploadPhotoToNas } from './lib/uploadToNas';
 import { recordTaskStatusUpdate } from './lib/taskUpdates';
+import { resolveCheckInEvent, resolveCheckInOwner } from './lib/checkInTarget';
 import { tableLabelForGuest } from './lib/seatingPure';
 import {
   getCachedTables,
@@ -3516,15 +3517,20 @@ export default function App() {
   // was written under the new path); fall back to currentEvent.id
   // for the typical owner-flow case; fall back to guest.qEvent when
   // acting on behalf of a guest-mode viewer.
-  const resolveGuestDocOwner = (row) => {
-    if (row?.isGuestMode && row.qOwner) return row.qOwner;
-    return dataOwnerUid || user?.uid;
-  };
-  const resolveGuestEventId = (row) => {
-    if (row?.eventId) return row.eventId;
-    if (guest.isGuestMode && guest.qEvent) return guest.qEvent;
-    return currentEvent?.id;
-  };
+  const resolveGuestDocOwner = (row) => resolveCheckInOwner({
+    row,
+    userRole,
+    helperOwnerUid: helperActiveAssignment?.ownerUid,
+    dataOwnerUid,
+    userUid: user?.uid,
+  });
+  const resolveGuestEventId = (row) => resolveCheckInEvent({
+    row,
+    userRole,
+    helperEventId: helperActiveAssignment?.eventId,
+    guestQueryEventId: guest.isGuestMode ? guest.qEvent : null,
+    currentEventId: currentEvent?.id,
+  });
 
   const handleSaveGuest = async (formData) => {
     if (!user || !editingGuest) return;
@@ -5500,7 +5506,6 @@ export default function App() {
                       setHelperAccepting(false);
                     }
                   }}
-                  eventGuests={eventGuests}
                   recentScans={recentScans || []}
                   onCheckIn={handleSimulateReceptionScan}
                   onManualCheckIn={handleSimulateReceptionScan}
