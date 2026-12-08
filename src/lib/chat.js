@@ -31,7 +31,6 @@ import {
   serverTimestamp,
   increment,
   getDocs,
-  deleteField,
 } from 'firebase/firestore';
 import { db, appId } from './firebase';
 
@@ -73,7 +72,12 @@ export async function openInquiry({ vendorUid, coupleUid, vendorName, coupleName
     });
   } catch (err) {
     if (err?.code !== 'permission-denied') throw err;
-    await updateDoc(ref, mutable);
+    // Re-opening an existing thread must not zero the other
+    // party's unread badge. Names and the preview are enough.
+    const rest = { ...mutable };
+    delete rest.coupleUnread;
+    delete rest.vendorUnread;
+    await updateDoc(ref, rest);
   }
   return id;
 }
@@ -152,22 +156,15 @@ export function subscribeToInquiries(userUid, role, callback) {
 
 // ---- Mark all messages in an inquiry as read for one side ----
 // Zeros out the unread counter for the side that just viewed it.
-// Uses deleteField() for the OTHER side's counter — Firestore's
-// updateDoc rejects `undefined` values as an "Unsupported field
-// value", so passing undefined for the side we're not zeroing
-// was throwing in production (see log:
-// "updateDoc() called with invalid data. Unsupported field value:
-// undefined (found in field vendorUnread)").
+// The other side's counter is left untouched. Passing deleteField()
+// for it used to wipe their badge.
 export async function markInquiryRead(inquiryId, role) {
   const ref = doc(db, COL, inquiryId);
-  await updateDoc(ref, {
-    // 2026-08-09 — use deleteField() for the side we're NOT zeroing,
-    // not `undefined`. The original code passed `undefined` and Firestore
-    // rejected the call entirely, so the unread counter never actually
-    // got cleared.
-    coupleUnread: role === 'couple' ? 0 : deleteField(),
-    vendorUnread: role === 'vendor' ? 0 : deleteField(),
-  });
+  // Only the viewer's own counter. deleteField() on the other side
+  // wiped their badge (a vendor opening the thread cleared the
+  // couple's unread count).
+  const ownField = role === 'vendor' ? 'vendorUnread' : 'coupleUnread';
+  await updateDoc(ref, { [ownField]: 0 });
 }
 
 // ---- Aggregate unread count for a user ----

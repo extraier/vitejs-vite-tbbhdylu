@@ -431,7 +431,6 @@ const ALLOWED_VENDOR_FIELDS = [
   'currency',
   'openEnded',
   'tags',
-  'rating',
   'serviceArea',
   'yearsInBusiness',
   'portfolio',
@@ -590,8 +589,8 @@ export const claimAndApplyAsVendor = onCall(
       claimedAt: FieldValue.serverTimestamp(),
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
-      // Default rating to 0 (applyAsVendor pattern)
-      rating: typeof sanitized.rating === 'number' ? sanitized.rating : 0,
+      // Clients cannot pick their own rating.
+      rating: 0,
       status: 'pending',
     };
 

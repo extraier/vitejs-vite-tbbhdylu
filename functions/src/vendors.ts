@@ -136,7 +136,9 @@ const ALLOWED_VENDOR_FIELDS = [
   'openEnded',
   // Discovery
   'tags',
-  'rating',
+  // rating, verified, featured, plan, and review counts are not
+  // client-writable. apply stamps rating at 0; aggregates move
+  // through submitRating.
   'serviceArea',
   'yearsInBusiness',
   // Portfolio
@@ -314,8 +316,9 @@ export const applyAsVendor = onCall(
       status: 'pending' as const,
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
-      // Default rating if not provided — admin can override later.
-      rating: typeof data.rating === 'number' ? data.rating : 0,
+      // Clients cannot pick their own rating. submitRating owns the
+      // public aggregate after real couple reviews.
+      rating: 0,
     };
 
     await vendorRef.set(vendorDoc);

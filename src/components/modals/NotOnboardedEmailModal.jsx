@@ -2,11 +2,11 @@
 // vendor who hasn't signed up to Save The Day yet.
 //
 // 2026-07-21 — initial release.
-// 2026-07-21 (later) — switched from setDoc on /vendors/{slug} to
-//   addDoc on /vendors/{slug}/pendingInvites subcollection. Cleaner:
-//     • each invite is its own doc → admin can see history
-//     • no risk of overwriting any vendor field
-//     • couple doesn't need write access to /vendors/{slug}
+// 2026-07-21 (later) — writes /vendors/{slug}/pendingInvites/{uid}.
+//   The doc id is the signed-in couple, so each couple can file one
+//   invite per vendor. A second tap is an update and the rules
+//   reject it, which also stops the invite email trigger from firing
+//   again.
 //
 // Flow:
 //   1. Couple enters the vendor's email address.
@@ -35,8 +35,8 @@ import {
   Share2,
   ExternalLink,
 } from 'lucide-react';
-import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
-import { db } from '../../lib/firebase';
+import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { auth, db } from '../../lib/firebase';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -91,15 +91,19 @@ export function NotOnboardedEmailModal({ vendor, onClose }) {
       // write that field, and couples don't have either. The
       // subcollection count is the source of truth for "how many
       // couples asked for this vendor to join".)
-      const ref = collection(db, 'vendors', vendor.id, 'pendingInvites');
-      await addDoc(ref, {
+      const uid = auth.currentUser?.uid;
+      if (!uid) {
+        setError('請先登入再邀請商戶');
+        setSubmitting(false);
+        return;
+      }
+      // Doc id is the couple's uid. Rules allow one create per
+      // signed-in user per vendor, which is what stops a caller
+      // from minting a new invite (and a new email) on every tap.
+      await setDoc(doc(db, 'vendors', vendor.id, 'pendingInvites', uid), {
         email: trimmed,
-        // We deliberately don't include requestorUid — vendor doc
-        // is public-readable, subcollection is admin-only readable
-        // so we CAN include private fields here if needed later.
+        requestedBy: uid,
         requestedAt: serverTimestamp(),
-        // Status lifecycle: pending → admin can mark as 'invited'
-        // or 'linked' (if they find the matching claim).
         status: 'pending',
       });
 
@@ -107,7 +111,11 @@ export function NotOnboardedEmailModal({ vendor, onClose }) {
       setSuccess({ signupUrl, inviteText });
     } catch (e) {
       console.error('NotOnboardedEmailModal failed:', e);
-      setError(`提交失敗：${e?.message || '請稍後再試'}`);
+      if (e?.code === 'permission-denied') {
+        setError('你已經邀請過呢個商戶');
+      } else {
+        setError(`提交失敗：${e?.message || '請稍後再試'}`);
+      }
     } finally {
       setSubmitting(false);
     }

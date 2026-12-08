@@ -19,6 +19,7 @@ import {
   Calendar,
   DollarSign,
   MessageSquare,
+  MessageCircle,
   Loader2,
   Inbox,
   Settings,
@@ -36,6 +37,30 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { getVendorCategoryLabel } from '../lib/config';
+
+// Projection startTime is millis (vendorProjectionPure). Older
+// fixtures still pass "15:30". Sorting used to call localeCompare
+// on the number and crash the whole vendor dashboard.
+function snapshotTimeKey(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return String(Math.trunc(value)).padStart(16, '0');
+  }
+  return typeof value === 'string' ? value : '';
+}
+
+function snapshotTimeLabel(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return '—';
+    return new Intl.DateTimeFormat('zh-HK', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      timeZone: 'Asia/Hong_Kong',
+    }).format(d);
+  }
+  return typeof value === 'string' && value.trim() ? value : '—';
+}
 import { formatAbsoluteDue, formatLongAbsoluteDue } from '../lib/dueDate';
 import { formatBudgetString } from '../lib/format';
 import { ItemComments } from '../components/ItemComments';
@@ -168,7 +193,7 @@ export function VendorRundownSnapshotSection({ rows = [], onReportDelay = null }
                       : 'text-xs font-mono text-slate-500 w-12 shrink-0'
                   }
                 >
-                  {row.startTime || '—'}
+                  {snapshotTimeLabel(row.startTime)}
                 </span>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
@@ -844,8 +869,8 @@ export function VendorDashboard({
                         )
                       : [];
                     const sorted = [...snapshotRows].sort((a, b) => {
-                      const at = a.startTime || '';
-                      const bt = b.startTime || '';
+                      const at = snapshotTimeKey(a.startTime);
+                      const bt = snapshotTimeKey(b.startTime);
                       if (at !== bt) return at.localeCompare(bt);
                       return (a.sequence ?? 0) - (b.sequence ?? 0);
                     });
