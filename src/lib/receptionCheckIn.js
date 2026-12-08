@@ -2,7 +2,7 @@ import { doc, getDoc, runTransaction, setDoc, updateDoc } from 'firebase/firesto
 
 export const UNDO_WINDOW_MS = 10 * 60 * 1000;
 
-/** Short guest code. crypto, not Math.random — this value is stored on the scan log. */
+/** Short guest code stored on the guest and the scan log. */
 export function newGuestCode() {
   const bytes = new Uint8Array(4);
   crypto.getRandomValues(bytes);

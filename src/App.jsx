@@ -3775,7 +3775,7 @@ export default function App() {
   const simulateScanQrCode = () => {
     const unAttendedGuests = eventGuests.filter((g) => !g.hasAttended);
     if (unAttendedGuests.length === 0) return showToast('✅ 所有嘉賓已成功報到！');
-    const randomGuest = unAttendedGuests[Math.floor(Math.random() * unAttendedGuests.length)];
+    const randomGuest = unAttendedGuests[0];
     handleSimulateReceptionScan(randomGuest);
   };
 
