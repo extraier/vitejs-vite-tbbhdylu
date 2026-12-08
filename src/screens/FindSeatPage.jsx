@@ -7,28 +7,26 @@
 // matches are returned + the matched table pulses on the canvas.
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { doc, getDoc, getDocs, collection } from 'firebase/firestore';
-import { db, appId } from '../lib/firebase';
+import { doc, getDoc } from 'firebase/firestore';
+import { httpsCallable } from 'firebase/functions';
+import { db, appId, functions } from '../lib/firebase';
 import {
   validatePublicUrl,
   fetchPublicSnapshot,
   findSeatReadFailure,
-  findSeatRowsPath,
-  matchGuestName,
-  readRedactedAssignmentsCache,
-  cacheRedactedAssignments,
 } from '../lib/findSeatPure';
+import { findSeatQueryError, formatCheckInTime } from '../lib/receptionCheckIn';
 
 function FindSeatPage() {
   const [status, setStatus] = useState('loading'); // loading | valid | expired | not_found | malformed | error
   const [snap, setSnap] = useState(null);
   const [now, setNow] = useState(Date.now());
 
-  // V2 — name-search state. The full redacted list lives
-  // in memory; the typed query is matched client-side via
-  // matchGuestName (case-insensitive, CJK-aware, limit 5).
-  const [assignments, setAssignments] = useState([]);
-  const [searchStatus, setSearchStatus] = useState('idle'); // idle | loading | ready | unavailable
+  // Name search goes through the findSeat callable. The page
+  // never downloads the guest list.
+  const [matches, setMatches] = useState([]);
+  const [searchStatus, setSearchStatus] = useState('idle');
+  const [seatUpdatedAt, setSeatUpdatedAt] = useState(null);
   const [query, setQuery] = useState('');
   const [pulseTableId, setPulseTableId] = useState(null);
 
@@ -73,65 +71,39 @@ function FindSeatPage() {
     return () => { cancelled = true; };
   }, [token]);
 
-  // V2 — fetch the redacted assignments once the chart is valid.
-  // This is a single collectionGroup read; we pull ALL rows and
-  // filter client-side. Cost is bounded by the # of assigned
-  // guests (a 500-guest wedding is ~500 200-byte docs).
-  //
-  // V3 — sessionStorage cache. A reload, fat-fingered re-scan,
-  // or accidental refresh should not re-trigger the read. Cache
-  // is keyed by token (rotates on operator regenerate) with a
-  // 30-min TTL. Cache failures fall through silently — the page
-  // does the Firestore read regardless.
   useEffect(() => {
     if (status !== 'valid' || !token) return undefined;
+    const problem = findSeatQueryError(query);
+    if (problem) {
+      setMatches([]);
+      setSearchStatus(problem === 'short' ? 'short' : 'idle');
+      return undefined;
+    }
     let cancelled = false;
     setSearchStatus('loading');
-
-    // Best-effort cache read. Any failure (no storage, expired,
-    // malformed, missing token) falls through to Firestore.
-    let storage = null;
-    try {
-      storage = typeof window !== 'undefined' ? window.sessionStorage : null;
-    } catch (e) {
-      storage = null;
-    }
-    if (storage) {
-      const cached = readRedactedAssignmentsCache(storage, token);
-      if (cached.ok) {
-        setAssignments(cached.rows);
-        setSearchStatus(cached.rows.length === 0 ? 'unavailable' : 'ready');
-        return undefined;
-      }
-    }
-
-    (async () => {
+    const timer = setTimeout(async () => {
       try {
-        const snap = await getDocs(collection(db, findSeatRowsPath(token, appId)));
+        const find = httpsCallable(functions, 'findSeat');
+        const res = await find({ token, query: query.trim() });
         if (cancelled) return;
-        const rows = snap.docs.map((d) => {
-          const data = d.data() || {};
-          return {
-            guestId: d.id,
-            name: data.name || '',
-            tableId: data.tableId || '',
-            tableLabel: data.tableLabel || data.tableId || '',
-          };
-        });
-        setAssignments(rows);
-        setSearchStatus(rows.length === 0 ? 'unavailable' : 'ready');
-        // Best-effort write to cache for next reload.
-        if (storage && rows.length > 0) {
-          cacheRedactedAssignments(storage, token, rows);
-        }
-      } catch (e) {
-        // Not-found is fine — operator may have generated V1 only.
-        // Treat as "name search unavailable" rather than crashing.
-        if (!cancelled) setSearchStatus('unavailable');
+        const data = res.data || {};
+        setMatches(Array.isArray(data.matches) ? data.matches : []);
+        setSeatUpdatedAt(typeof data.updatedAt === 'number' ? data.updatedAt : null);
+        setSearchStatus('ready');
+      } catch (err) {
+        if (cancelled) return;
+        const code = String(err?.code || '');
+        setMatches([]);
+        if (code.includes('invalid-argument')) setSearchStatus('short');
+        else if (code.includes('resource-exhausted')) setSearchStatus('limited');
+        else setSearchStatus('error');
       }
-    })();
-    return () => { cancelled = true; };
-  }, [status, token]);
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [status, token, query]);
 
   // Tick the expiry countdown once a minute.
   useEffect(() => {
@@ -139,11 +111,6 @@ function FindSeatPage() {
     const t = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(t);
   }, [status]);
-
-  const matches = useMemo(
-    () => (searchStatus === 'ready' ? matchGuestName(assignments, query) : []),
-    [assignments, query, searchStatus],
-  );
 
   // Pulse the selected table for ~3 seconds so the guest can
   // spot it on the chart visually.
@@ -250,6 +217,7 @@ function FindSeatPage() {
         onChangeQuery={setQuery}
         matches={matches}
         onPickMatch={onPickMatch}
+        seatUpdatedAt={seatUpdatedAt}
       />
       <Canvas snap={snap} pulseTableId={pulseTableId} />
       <Footer>
@@ -259,8 +227,7 @@ function FindSeatPage() {
   );
 }
 
-function SearchPanel({ searchStatus, query, onChangeQuery, matches, onPickMatch }) {
-  if (searchStatus === 'unavailable') return null; // V1 fallback — no redacted assignments stamped
+function SearchPanel({ searchStatus, query, onChangeQuery, matches, onPickMatch, seatUpdatedAt }) {
   return (
     <div
       style={{
@@ -317,11 +284,11 @@ function SearchPanel({ searchStatus, query, onChangeQuery, matches, onPickMatch 
           }}
         >
           {matches.map((m) => (
-            <li key={m.guestId}>
+            <li key={m.guestDocId || m.guestId}>
               <button
                 type="button"
                 onClick={() => onPickMatch(m)}
-                data-testid={`find-seat-match-${m.guestId}`}
+                data-testid={`find-seat-match-${m.guestDocId || m.guestId}`}
                 style={{
                   display: 'flex',
                   width: '100%',
@@ -344,6 +311,24 @@ function SearchPanel({ searchStatus, query, onChangeQuery, matches, onPickMatch 
             </li>
           ))}
         </ul>
+      )}
+      {seatUpdatedAt && (
+        <p data-testid="seat-updated" style={{ color: '#0F766E', fontSize: 12, margin: '8px 0 0' }}>
+          座位更新：{formatCheckInTime(seatUpdatedAt)}
+        </p>
+      )}
+      {searchStatus === 'short' && (
+        <p data-testid="find-seat-short" style={{ color: '#94A3B8', fontSize: 12, margin: '8px 0 0' }}>
+          請再輸入多幾個字
+        </p>
+      )}
+      {searchStatus === 'limited' && (
+        <p style={{ color: '#B45309', fontSize: 12, margin: '8px 0 0' }}>搜尋太密，請稍後再試</p>
+      )}
+      {searchStatus === 'error' && (
+        <p style={{ color: '#94A3B8', fontSize: 12, margin: '8px 0 0' }}>
+          搜尋暫時用唔到，座位表仍然可以睇。
+        </p>
       )}
       {searchStatus === 'ready' && query.trim().length > 0 && matches.length === 0 && (
         <p

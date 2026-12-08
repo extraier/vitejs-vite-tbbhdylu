@@ -57,6 +57,8 @@ export function HelperDashboard({
   currentUser, // { uid, displayName, email }
   onCheckIn, // ReceptionScanner callback
   onManualCheckIn,
+  onUndoCheckIn,
+  onAddWalkIn,
   recentScans = [],
   // 2026-08-17 — Manus A8: helper-side deep-link focus. When the
   // couple clicks a Big Day comment bell alert addressed to this
@@ -383,6 +385,8 @@ export function HelperDashboard({
               recentScans={canReadScanLog ? helperScans : recentScans}
               onCheckIn={onCheckIn}
               onManualCheckIn={onManualCheckIn}
+              onUndoCheckIn={onUndoCheckIn}
+              onAddWalkIn={onAddWalkIn}
             />
           )}
           {activeTab === 'budget' && (

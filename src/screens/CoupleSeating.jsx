@@ -765,12 +765,22 @@ export function SeatingCanvas({
         return { ok: false };
       }
       const docId = buildAssignmentDocId(guestId);
+      const table = tablesRef.current.find((t) => t.id === tableId);
+      const label = table?.label || tableId;
       try {
-        await setDoc(
+        const batch = writeBatch(db);
+        batch.set(
           doc(db, seatingItemPath(APP_ID, { ownerUid, eventId, collection: 'tableAssignments', itemId: docId })),
           emptyAssignment(guestId, tableId),
         );
-        showToast(`已加 ${guestName || '賓客'} → ${tableId}`);
+        if (role !== 'helper') {
+          batch.update(
+            doc(db, 'artifacts', APP_ID, 'users', ownerUid, 'events', eventId, 'guests', guestId),
+            { tableNumber: label, tableUpdatedAt: Date.now() },
+          );
+        }
+        await batch.commit();
+        showToast(`已加 ${guestName || '賓客'} → ${label}`);
         return { ok: true };
       } catch (e) {
         console.error('[seating] saveAssignment', e);
@@ -778,7 +788,7 @@ export function SeatingCanvas({
         return { ok: false };
       }
     },
-    [ownerUid, eventId, showToast],
+    [ownerUid, eventId, role, showToast],
   );
 
   // P13.4.2 — batch auto-assign. Runs the pure helper to plan a
@@ -821,13 +831,23 @@ export function SeatingCanvas({
     let fail = 0;
     for (const a of plan.newAssignments) {
       const docId = buildAssignmentDocId(a.guestId);
+      const table = tablesRef.current.find((t) => t.id === a.tableId);
+      const label = table?.label || a.tableId;
       try {
-        await setDoc(
+        const batch = writeBatch(db);
+        batch.set(
           doc(db, seatingItemPath(APP_ID, {
             ownerUid, eventId, collection: 'tableAssignments', itemId: docId,
           })),
           emptyAssignment(a.guestId, a.tableId),
         );
+        if (role !== 'helper') {
+          batch.update(
+            doc(db, 'artifacts', APP_ID, 'users', ownerUid, 'events', eventId, 'guests', a.guestId),
+            { tableNumber: label, tableUpdatedAt: Date.now() },
+          );
+        }
+        await batch.commit();
         ok += 1;
       } catch (e) {
         console.error('[seating] auto-assign write', e);
@@ -844,23 +864,31 @@ export function SeatingCanvas({
     } else {
       showToast(`已擺晒 ${ok} 位賓客 🎉`);
     }
-  }, [ownerUid, eventId, guests, showToast]);
+  }, [ownerUid, eventId, guests, role, showToast]);
 
   const unassignGuest = useCallback(
     async (guestId) => {
       if (!ownerUid || !eventId) return;
       const docId = buildAssignmentDocId(guestId);
       try {
-        await deleteDoc(
+        const batch = writeBatch(db);
+        batch.delete(
           doc(db, seatingItemPath(APP_ID, { ownerUid, eventId, collection: 'tableAssignments', itemId: docId })),
         );
+        if (role !== 'helper') {
+          batch.update(
+            doc(db, 'artifacts', APP_ID, 'users', ownerUid, 'events', eventId, 'guests', guestId),
+            { tableNumber: '未分配', tableUpdatedAt: Date.now() },
+          );
+        }
+        await batch.commit();
         showToast('已取消座位');
       } catch (e) {
         console.error('[seating] unassignGuest', e);
         showToast('取消失敗，請重試');
       }
     },
-    [ownerUid, eventId, showToast],
+    [ownerUid, eventId, role, showToast],
   );
 
   /* ---------- occupancy memo (for dietary chip + filled badge) ---------- */

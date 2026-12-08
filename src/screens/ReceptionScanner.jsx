@@ -21,6 +21,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import QrScanner from 'qr-scanner';
 import { parseGuestQrToken } from '../lib/firestorePaths';
 import { playSuccessChime } from '../lib/successChime';
+import { alreadyCheckedInCopy } from '../lib/receptionCheckIn';
 import { shouldAutoOpenManualFallback } from '../lib/manualFallback';
 import {
   ScanLine,
@@ -39,6 +40,8 @@ export function ReceptionScanner({
   recentScans = [],
   onCheckIn,
   onManualCheckIn,
+  onUndoCheckIn,
+  onAddWalkIn,
   ownerUid: activeOwnerUid = null,
   eventId: activeEventId = null,
 }) {
@@ -48,6 +51,9 @@ export function ReceptionScanner({
   const [scannerError, setScannerError] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [walkInOpen, setWalkInOpen] = useState(false);
+  const [walkInBusy, setWalkInBusy] = useState(false);
+  const [walkIn, setWalkIn] = useState({ name: '', partySize: '1', tableNumber: '', note: '' });
   const [feedback, setFeedback] = useState(null); // { kind: 'ok'|'warn', name, table, at, id }
   const feedbackTimer = useRef(null);
   // Same phone can decode one QR several times before the guest
@@ -211,27 +217,59 @@ export function ReceptionScanner({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function beginCheckIn(guest, submit) {
+  async function beginCheckIn(guest, submit) {
     const key = guest.id || guest.guestId;
     const table = guestTableLabel(guest);
-    if ((key && pendingCheckIns.current.has(key)) || guest.hasAttended) {
+    if (key && pendingCheckIns.current.has(key)) return;
+    if (guest.hasAttended) {
       flashFeedback({
-        kind: 'warn',
+        kind: 'already',
         name: guest.name || guest.guestId,
-        detail: `已報到過${table ? ` · 桌號 ${table}` : ''}`,
+        detail: alreadyCheckedInCopy({
+          helperName: guest.lastScannedByName,
+          scannedAt: guest.lastScannedAt,
+        }),
+        guestDocId: guest.id,
+        sticky: true,
       });
       return;
     }
     if (key) pendingCheckIns.current.add(key);
-    playSuccessChime({ context: audioContextRef.current });
-    flashFeedback({
-      kind: 'ok',
-      name: guest.name || guest.guestId,
-      detail: table || '未分配桌',
-    });
-    Promise.resolve(submit?.(guest)).catch(() => {
+    try {
+      const result = await Promise.resolve(submit?.(guest));
+      if (result?.already) {
+        flashFeedback({
+          kind: 'already',
+          name: guest.name || guest.guestId,
+          detail: result.message || alreadyCheckedInCopy(result),
+          guestDocId: guest.id,
+          sticky: true,
+        });
+        return;
+      }
+      if (result && result.ok === false) {
+        flashFeedback({
+          kind: 'warn',
+          name: guest.name || guest.guestId,
+          detail: result.message || '報到失敗',
+        });
+        return;
+      }
+      playSuccessChime({ context: audioContextRef.current });
+      flashFeedback({
+        kind: 'ok',
+        name: guest.name || guest.guestId,
+        detail: table || '未分配桌',
+      });
+    } catch {
+      flashFeedback({
+        kind: 'warn',
+        name: guest.name || guest.guestId,
+        detail: '報到失敗',
+      });
+    } finally {
       if (key) pendingCheckIns.current.delete(key);
-    });
+    }
   }
 
   function handleScanResult(data) {
@@ -241,7 +279,7 @@ export function ReceptionScanner({
       activeEventId,
       eventGuests,
     });
-    if (result.kind === 'checkin') {
+    if (result.kind === 'checkin' || result.guest?.hasAttended) {
       beginCheckIn(result.guest, onCheckIn);
       return;
     }
@@ -255,19 +293,33 @@ export function ReceptionScanner({
     }
   }
 
-  function flashFeedback({ kind, name, detail }) {
-    // Unique id per feedback so React re-mounts the card and
-    // the success animation replays on each scan, not just on
-    // the first one. Date.now() is sufficient resolution for
-    // 2.2s-clearTimeout feedback cycles.
+  function flashFeedback({ kind, name, detail, guestDocId, sticky }) {
     setFeedback({
       kind,
       name,
       detail,
+      guestDocId,
       id: globalThis.crypto?.randomUUID?.() || `${Date.now()}`,
     });
     if (feedbackTimer.current) clearTimeout(feedbackTimer.current);
-    feedbackTimer.current = setTimeout(() => setFeedback(null), 2200);
+    if (!sticky) {
+      feedbackTimer.current = setTimeout(() => setFeedback(null), 2200);
+    }
+  }
+
+  async function confirmUndo(guestDocId) {
+    if (!guestDocId || !onUndoCheckIn) return;
+    if (typeof window !== 'undefined' && !window.confirm('撤銷這位賓客的簽到？')) return;
+    try {
+      await onUndoCheckIn({
+        guestDocId,
+        ownerUid: activeOwnerUid,
+        eventId: activeEventId,
+      });
+      setFeedback(null);
+    } catch {
+      // The parent already shows the failure toast.
+    }
   }
 
   function handleManualPick(guest) {
@@ -311,10 +363,13 @@ export function ReceptionScanner({
           className={`fixed inset-x-0 top-4 z-50 mx-auto max-w-md px-4 animate-in slide-in-from-top-4 fade-in duration-200`}
         >
           <div
+            data-testid={feedback.kind === 'already' ? 'already-checked-in' : undefined}
             className={`relative overflow-hidden rounded-2xl shadow-2xl p-4 flex items-center gap-3 ${
               feedback.kind === 'ok'
                 ? 'bg-emerald-500 text-white'
-                : 'bg-amber-500 text-white'
+                : feedback.kind === 'already'
+                  ? 'bg-amber-500 text-white'
+                  : 'bg-rose-500 text-white'
             }`}
           >
             {feedback.kind === 'ok' && (
@@ -328,13 +383,41 @@ export function ReceptionScanner({
             ) : (
               <AlertCircle className="relative z-10 w-8 h-8 flex-shrink-0" />
             )}
-            <div className="relative z-10 flex-1 min-w0">
-              <div className="font-black text-lg truncate">
-                {feedback.kind === 'ok' ? '✓ 報到成功' : '⚠️ 注意'}
+            <div className="relative z-10 min-w-0 flex-1">
+              <div className={`font-black leading-snug ${feedback.kind === 'already' ? 'text-base' : 'truncate text-lg'}`}>
+                {feedback.kind === 'ok'
+                  ? '✓ 報到成功'
+                  : feedback.kind === 'already'
+                    ? '已報到 ✓'
+                    : '⚠️ 注意'}
               </div>
+              {feedback.kind === 'already' && (
+                <div className="text-sm font-bold leading-snug">{feedback.detail.replace(/^已報到 ✓\s*/, '')}</div>
+              )}
               <div className="font-bold truncate">{feedback.name}</div>
-              {feedback.detail && (
+              {feedback.detail && feedback.kind !== 'already' && (
                 <div className="text-sm opacity-90 truncate">{feedback.detail}</div>
+              )}
+              {feedback.kind === 'already' && (
+                <div className="mt-2 flex gap-2">
+                  {onUndoCheckIn && (
+                    <button
+                      type="button"
+                      data-testid="undo-check-in"
+                      onClick={() => confirmUndo(feedback.guestDocId)}
+                      className="rounded-lg bg-white px-3 py-1 text-sm font-black text-amber-700"
+                    >
+                      撤銷
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setFeedback(null)}
+                    className="rounded-lg bg-white/20 px-3 py-1 text-sm font-bold"
+                  >
+                    關閉
+                  </button>
+                </div>
               )}
             </div>
           </div>
@@ -439,7 +522,6 @@ export function ReceptionScanner({
                       <option
                         key={key}
                         value={key}
-                        disabled={guest.hasAttended}
                       >
                         {(guest.name || guest.guestId || '未命名賓客') +
                           (guest.table ? ` · 桌號 ${guest.table}` : '') +
@@ -464,7 +546,7 @@ export function ReceptionScanner({
 
                 <button
                   type="button"
-                  disabled={!selectedManualGuest || selectedManualGuest.hasAttended}
+                  disabled={!selectedManualGuest}
                   onClick={() => {
                     if (!selectedManualGuest) return;
                     handleManualPick(selectedManualGuest);
@@ -519,19 +601,118 @@ export function ReceptionScanner({
                     </span>
                   )}
                 </div>
-                <span className="text-slate-400 text-xs flex-shrink-0 ml-2">
-                  {scan.scannedAt
-                    ? new Date(scan.scannedAt).toLocaleTimeString('zh-HK', {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })
-                    : ''}
+                <span className="flex items-center gap-2 flex-shrink-0 ml-2">
+                  <span className="text-slate-400 text-xs">
+                    {scan.scannedAt
+                      ? new Date(scan.scannedAt).toLocaleTimeString('zh-HK', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          hourCycle: 'h23',
+                          timeZone: 'Asia/Hong_Kong',
+                        })
+                      : ''}
+                  </span>
+                  {onUndoCheckIn && (scan.guestDocId || scan.guestId) && (
+                    <button
+                      type="button"
+                      onClick={() => confirmUndo(scan.guestDocId || scan.guestId)}
+                      className="text-xs font-black text-amber-700"
+                    >
+                      撤銷
+                    </button>
+                  )}
                 </span>
               </li>
             ))}
           </ul>
         )}
       </div>
+
+      {onAddWalkIn && (
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm mt-4">
+          <button
+            type="button"
+            data-testid="walk-in-open"
+            onClick={() => setWalkInOpen((open) => !open)}
+            className="w-full text-left font-black text-slate-800"
+          >
+            新增即場賓客
+          </button>
+          {walkInOpen && (
+            <form
+              data-testid="walk-in-form"
+              className="mt-3 space-y-2"
+              onSubmit={async (event) => {
+                event.preventDefault();
+                if (walkInBusy) return;
+                setWalkInBusy(true);
+                try {
+                  await onAddWalkIn({
+                    name: walkIn.name,
+                    partySize: Number(walkIn.partySize) || 1,
+                    tableNumber: walkIn.tableNumber,
+                    note: walkIn.note,
+                    ownerUid: activeOwnerUid,
+                    eventId: activeEventId,
+                  });
+                  setWalkIn({ name: '', partySize: '1', tableNumber: '', note: '' });
+                  setWalkInOpen(false);
+                } finally {
+                  setWalkInBusy(false);
+                }
+              }}
+            >
+              <label className="block text-xs font-bold text-slate-600">
+                姓名
+                <input
+                  required
+                  data-testid="walk-in-name"
+                  value={walkIn.name}
+                  onChange={(event) => setWalkIn((prev) => ({ ...prev, name: event.target.value }))}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-base"
+                />
+              </label>
+              <label className="block text-xs font-bold text-slate-600">
+                人數
+                <input
+                  type="number"
+                  min="1"
+                  max="20"
+                  data-testid="walk-in-party"
+                  value={walkIn.partySize}
+                  onChange={(event) => setWalkIn((prev) => ({ ...prev, partySize: event.target.value }))}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-base"
+                />
+              </label>
+              <label className="block text-xs font-bold text-slate-600">
+                桌號（可留空）
+                <input
+                  data-testid="walk-in-table"
+                  value={walkIn.tableNumber}
+                  onChange={(event) => setWalkIn((prev) => ({ ...prev, tableNumber: event.target.value }))}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-base"
+                />
+              </label>
+              <label className="block text-xs font-bold text-slate-600">
+                備註
+                <input
+                  data-testid="walk-in-note"
+                  value={walkIn.note}
+                  onChange={(event) => setWalkIn((prev) => ({ ...prev, note: event.target.value }))}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-base"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={walkInBusy}
+                className="w-full rounded-xl bg-indigo-500 py-3 font-bold text-white disabled:bg-slate-400"
+              >
+                加入並報到
+              </button>
+            </form>
+          )}
+        </div>
+      )}
 
       {/* ---- Manual search modal ---- */}
       {searchOpen && (
@@ -577,12 +758,7 @@ export function ReceptionScanner({
                 <button
                   key={g.id || g.guestId}
                     onClick={() => handleManualPick(g)}
-                    disabled={g.hasAttended}
-                    className={`w-full text-left p-3 rounded-xl mb-1 flex justify-between items-center transition-colors ${
-                      g.hasAttended
-                        ? 'bg-slate-50 text-slate-400 cursor-not-allowed'
-                        : 'hover:bg-indigo-50 active:bg-indigo-100'
-                    }`}
+                    className="w-full text-left p-3 rounded-xl mb-1 flex justify-between items-center transition-colors hover:bg-indigo-50 active:bg-indigo-100"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="font-bold truncate">
@@ -731,6 +907,7 @@ export function resolveScan({
       kind: 'warn',
       name: guest.name || guest.guestId,
       detail: `已報到過${table ? ` · 桌號 ${table}` : ''}`,
+      guest,
     };
   }
 

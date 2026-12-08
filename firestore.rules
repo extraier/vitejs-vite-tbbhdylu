@@ -667,13 +667,19 @@ match /{path=**}/events/{eventId} {
         // match /{guestId} pointed at a collection path (odd segment
         // count), so it never matched a document.
         match /rows/{guestId} {
-          allow read: if get(/databases/$(database)/documents/artifacts/$(appId)/findSeatAssignments/$(token)).data.expiresAt is int
-            && get(/databases/$(database)/documents/artifacts/$(appId)/findSeatAssignments/$(token)).data.expiresAt > request.time.toMillis();
+          // Names and tables are served by the findSeat callable.
+          // A token must not list or open every row.
+          allow get, list: if false;
           allow create: if request.auth != null
             && request.resource.data.keys().hasAll(['name', 'tableId', 'tableLabel'])
             && get(/databases/$(database)/documents/artifacts/$(appId)/seatingPublishers/$(token)).data.ownerUid == request.auth.uid;
           allow update, delete: if false;
         }
+      }
+
+      // findSeat rate counters. Admin SDK only.
+      match /findSeatRate/{bucketId} {
+        allow read, write: if false;
       }
 
       // ---- Owner-scoped data --------------------------------------------
@@ -1399,7 +1405,10 @@ match /{path=**}/events/{eventId} {
                 isOwnerOrAnyCoOwner(ownerUid)
                 || (hasHelperPerm(ownerUid, eventId, 'canScan')
                     && request.resource.data.diff(resource.data).affectedKeys()
-                         .hasOnly(['hasAttended', 'lastScannedBy', 'lastScannedAt']))
+                         .hasOnly(['hasAttended', 'lastScannedBy', 'lastScannedByName', 'lastScannedAt'])
+                    && request.resource.data.hasAttended == true
+                    && resource.data.hasAttended != true
+                    && request.resource.data.lastScannedBy == request.auth.uid)
                 || hasHelperPerm(ownerUid, eventId, 'canEditGuests')
               );
           }
@@ -1478,19 +1487,27 @@ match /{path=**}/events/{eventId} {
                   && resource.data.uploadAuthUid == request.auth.uid);
           }
 
-          // scanLog — immutable. The couple and a canScan helper for
-          // this event can read it. Creates require the writer's uid.
+          // scanLog/{guestDocId} — one row per guest, create-only.
+          // A second check-in cannot overwrite it. Undo deletes it
+          // from the Admin SDK and writes checkInAudit.
           match /scanLog/{scanId} {
             allow read: if isOwnerOrAnyCoOwner(ownerUid)
               || hasHelperPerm(ownerUid, eventId, 'canScan');
             allow create: if isSignedIn()
-              && request.resource.data.keys().hasAll(['guestId', 'helperUid', 'scannedAt'])
+              && scanId == request.resource.data.guestDocId
+              && request.resource.data.keys().hasAll(['guestId', 'guestDocId', 'helperUid', 'scannedAt'])
               && request.resource.data.helperUid == request.auth.uid
               && (
                 isOwnerOrAnyCoOwner(ownerUid)
                 || hasHelperPerm(ownerUid, eventId, 'canScan')
               );
             allow update, delete: if false;
+          }
+
+          match /checkInAudit/{auditId} {
+            allow read: if isOwnerOrAnyCoOwner(ownerUid)
+              || hasHelperPerm(ownerUid, eventId, 'canScan');
+            allow create, update, delete: if false;
           }
 
           // 2026-08-23 — Manus P4.3 (PDF Patch 4.3): server-only

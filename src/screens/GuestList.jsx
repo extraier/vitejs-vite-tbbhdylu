@@ -69,6 +69,12 @@ export function GuestList({
             <Users className="w-7 h-7 text-indigo-500" /> 嘉賓名單與座位表
           </h2>
           <p className="text-slate-500 text-sm mt-1">每個嘉賓都有專屬 ID，生成獨立 QR Code 網址。</p>
+          {safeGuests.filter((g) => g.source === 'walk-in').length > 0 && (
+            <p className="text-sm mt-2 text-slate-600" data-testid="walk-in-count">
+              <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-xs font-black text-amber-800">即場</span>
+              {' '}{safeGuests.filter((g) => g.source === 'walk-in').length} 位即場賓客
+            </p>
+          )}
         </div>
         {onOpenInvitationEditor && userRole === 'owner' && (
           <button
@@ -376,7 +382,12 @@ function GuestRow({ guest, userRole, helperPerms, onPreviewAsGuest, onShowQr, on
   return (
     <tr className="hover:bg-slate-50/50">
       <td className="p-4">
-        <div className="font-bold text-slate-800">{guest.name}</div>
+        <div className="font-bold text-slate-800">
+          {guest.name}
+          {guest.source === 'walk-in' && (
+            <span className="ml-2 inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-800">即場</span>
+          )}
+        </div>
         <div className="text-[10px] text-slate-400 font-mono">ID: {guest.guestId}</div>
       </td>
       <td className="p-4">

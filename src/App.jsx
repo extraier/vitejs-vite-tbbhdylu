@@ -71,6 +71,7 @@ import { guestPhotoRejection } from './lib/guestPhotoFile';
 import { resolveGuestPhotoTarget } from './lib/guestPhotoTarget';
 import { recordTaskStatusUpdate } from './lib/taskUpdates';
 import { resolveCheckInEvent, resolveCheckInOwner } from './lib/checkInTarget';
+import { commitReceptionCheckIn } from './lib/receptionCheckIn';
 import { tableLabelForGuest } from './lib/seatingPure';
 import {
   getCachedTables,
@@ -3672,20 +3673,12 @@ export default function App() {
       showToast('✗ 掃描失敗：搵唔到所屬活動');
       return;
     }
-    const guestRef = doc(
-      db, 'artifacts', appId,
-      'users', ownerUid,
-      'events', eventId,
-      'guests', guestRow.id,
-    );
     const now = Date.now();
 
-    // 2026-09-17 — P13.3 scanner hook: look up the guest's table assignment
-    // so we can stamp the table label on the scanLog entry. Reception
-    // gets immediate "張小明 → 第 5 圍" feedback in their recent-scans
-    // list, and the seating floor plan can read the same log to render
-    // a live "已入座 7/12" badge per table (Phase 2.6).
+    // Stamp the live table on the scan log. A rename on the couple's
+    // phone clears this cache, so the next scan picks up the new label.
     let tableLabel = null;
+    let tableId = null;
     try {
       const tRef = doc(
         db, 'artifacts', appId,
@@ -3696,11 +3689,7 @@ export default function App() {
       const tSnap = await getDoc(tRef);
       if (tSnap.exists()) {
         const a = tSnap.data();
-        // Resolve to the table's human label — fall back to tableId.
-        // Use the in-memory cache (5min TTL) to avoid reading /tables
-        // on every scan. Couples with invalidateScannerTablesCache()
-        // from CoupleSeating drag-write, so a table rename/move is
-        // visible to the next scan.
+        tableId = a.tableId || null;
         let tablesList = getCachedTables(ownerUid, eventId);
         if (!tablesList) {
           const tablesSnap = await getDocs(
@@ -3716,85 +3705,71 @@ export default function App() {
       console.warn('[scanner] table-label lookup failed (non-fatal)', err);
     }
 
-    // Two writes: (1) flip hasAttended + stamp audit fields on guest row,
-    // (2) append an immutable entry to scanLog. We do them in a batch so
-    // either both land or neither does.
-    // 2026-08-04 — scanLog also moved to event-scoped path; the
-    // owner-scoped /scanLog/ rule was deleted in the 2026-07-27
-    // migration. Without this fix, the batch.commit() throws 403 on
-    // the logRef.set() and the guest's hasAttended is silently NOT
-    // applied.
-    const batch = writeBatch(db);
-    batch.update(guestRef, {
-      hasAttended: true,
-      lastScannedBy: user.uid,
-      lastScannedAt: now,
-    });
-    const logRef = doc(
-      collection(db, 'artifacts', appId, 'users', ownerUid, 'events', eventId, 'scanLog'),
-    );
-    batch.set(logRef, {
-      guestId: guestRow.guestId || guestRow.id,
-      guestName: guestRow.name || '',
-      helperUid: user.uid,
-      helperName: user.displayName || user.email || 'Anonymous',
-      eventId,
-      scannedAt: now,
-      // 2026-09-17 — P13.3: denormalize the table label onto the log row
-      // so the reception feedback + floor-plan badge don't have to do a
-      // second lookup. Null when the guest has no table assignment yet.
-      tableLabel,
-    });
-
-    // 2026-09-17 — P13.3 Phase 2.1: write a per-guest check-in record at
-    // /seatingCheckIns/{guestId}. The CoupleSeating live-pill renderer
-    // subscribes to this collection to show "T-03 已入座 7/12" badges
-    // without having to recompute from scanLog every render.
-    const checkInRef = doc(
-      db, 'artifacts', appId,
-      'users', ownerUid,
-      'events', eventId,
-      'seatingCheckIns', guestRow.id,
-    );
-    batch.set(checkInRef, {
-      guestId: guestRow.id,
-      tableId: (() => {
-        // Reuse the lookup we did above. If tableLabel resolved, we
-        // also want the tableId — re-derive from the assignment doc.
-        return null; // placeholder; replaced below in a non-batch set
-      })(),
-      scannedAt: now,
-      helperUid: user.uid,
-    }, { merge: true });
-
+    // One scanLog/{guestDocId}. The transaction reads that doc and
+    // creates it only when it is missing, so a second phone in the
+    // same moment gets who and when instead of a second row.
     try {
-      await batch.commit();
+      const result = await commitReceptionCheckIn(db, {
+        appId,
+        ownerUid,
+        eventId,
+        guestDocId: guestRow.id,
+        guestId: guestRow.guestId || guestRow.id,
+        guestName: guestRow.name || '',
+        helperUid: user.uid,
+        helperName: user.displayName || user.email || '接待',
+        tableLabel,
+        tableId,
+        scannedAt: now,
+      });
+      if (!result.already) {
+        setScanResult(guestRow);
+        setTimeout(() => setScanResult(null), 3000);
+      }
+      return result;
     } catch (err) {
-      console.error('[scanner] batch.commit failed', err);
+      console.error('[scanner] check-in failed', err);
       showToast('✗ 報到失敗：' + (err?.message || '未知錯誤'));
+      return { ok: false, message: err?.message || '報到失敗' };
+    }
+  };
+
+  const handleUndoCheckIn = async ({ guestDocId, ownerUid: scanOwner, eventId: scanEvent }) => {
+    const ownerUid = scanOwner || dataOwnerUid;
+    const eventId = scanEvent || currentEvent?.id || helperActiveAssignment?.eventId;
+    if (!user || !ownerUid || !eventId || !guestDocId) {
+      showToast('✗ 撤銷失敗：搵唔到這次簽到');
       return;
     }
-
-    // Second write (non-batch): resolve tableId for the seatingCheckIns
-    // record. We do this AFTER the batch commits so the failure mode is
-    // "no live-pill data" rather than "scan didn't go through". Cheap
-    // enough that we accept the eventual-consistency gap.
     try {
-      const tRef = doc(
-        db, 'artifacts', appId,
-        'users', ownerUid,
-        'events', eventId,
-        'tableAssignments', guestRow.id,
-      );
-      const tSnap = await getDoc(tRef);
-      const tableId = tSnap.exists() ? (tSnap.data().tableId || null) : null;
-      await setDoc(checkInRef, { tableId }, { merge: true });
+      const undo = httpsCallable(functions, 'undoCheckIn');
+      await undo({ ownerUid, eventId, guestId: guestDocId, reason: '接待處撤銷' });
+      showToast('已撤銷簽到');
     } catch (err) {
-      console.warn('[scanner] tableId backfill failed (non-fatal)', err);
+      showToast('✗ ' + (err?.message || '撤銷失敗'));
+      throw err;
     }
+  };
 
-    setScanResult(guestRow);
-    setTimeout(() => setScanResult(null), 3000);
+  const handleAddWalkIn = async ({ name, partySize, tableNumber, note, ownerUid: scanOwner, eventId: scanEvent }) => {
+    const ownerUid = scanOwner || dataOwnerUid;
+    const eventId = scanEvent || currentEvent?.id || helperActiveAssignment?.eventId;
+    if (!user || !ownerUid || !eventId) {
+      showToast('✗ 未能新增即場賓客');
+      return null;
+    }
+    const add = httpsCallable(functions, 'addWalkInGuest');
+    const res = await add({
+      ownerUid,
+      eventId,
+      name,
+      partySize,
+      tableNumber,
+      note,
+      helperName: user.displayName || user.email || '接待',
+    });
+    showToast(`已為 ${res.data?.name || name} 報到`);
+    return res.data;
   };
 
   const simulateScanQrCode = () => {
@@ -5490,6 +5465,8 @@ export default function App() {
                   recentScans={recentScans || []}
                   onCheckIn={handleSimulateReceptionScan}
                   onManualCheckIn={handleSimulateReceptionScan}
+                  onUndoCheckIn={handleUndoCheckIn}
+                  onAddWalkIn={handleAddWalkIn}
                 />
               </LazyScreen>
             )}
@@ -5524,6 +5501,8 @@ export default function App() {
                   recentScans={recentScans || []}
                   onCheckIn={handleSimulateReceptionScan}
                   onManualCheckIn={handleSimulateReceptionScan}
+                  onUndoCheckIn={handleUndoCheckIn}
+                  onAddWalkIn={handleAddWalkIn}
                   // 2026-08-17 — Manus A8: helper-side deep-link
                   // focus. Bell alert click lands here with the
                   // focusedParent* state set; the dashboard

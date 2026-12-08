@@ -17,12 +17,14 @@ import {
   doc,
   getDoc,
   getDocs,
+  runTransaction,
   setDoc,
   updateDoc,
   setLogLevel,
   Timestamp,
 } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { alreadyCheckedInCopy } from '../../src/lib/receptionCheckIn.js';
 
 const PROJECT_ID = 'savetheday-wedding-day-rules';
 const APP = 'savetheday-production';
@@ -181,11 +183,11 @@ describe.skipIf(skipEmulator)('wedding day rules 18 — find-seat exposure', () 
     await assertFails(getDocs(collection(anon, `artifacts/${APP}/publicSeating`)));
   });
 
-  // WD-08 — anyone holding the find-seat link can list every name and table.
-  // vitest 2.1 has no it.fixme; skip keeps CI green until the rule changes.
-  it.skip('WD-08 a find-seat token cannot list the whole guest list', async () => {
+  it('WD-08 a find-seat token cannot list or open name rows', async () => {
     const anon = env.unauthenticatedContext().firestore();
     await assertFails(getDocs(collection(anon, `artifacts/${APP}/findSeatAssignments/${token}/rows`)));
+    await assertFails(getDoc(doc(anon, `artifacts/${APP}/findSeatAssignments/${token}/rows/g-1`)));
+    await assertSucceeds(getDoc(doc(anon, `artifacts/${APP}/publicSeating/${token}`)));
   });
 });
 
@@ -213,15 +215,16 @@ describe.skipIf(skipEmulator)('wedding day rules 19 — helper reception', () =>
     await assertFails(updateDoc(doc(helper, `${base}/guests/g-1`), { giftAmount: 800 }));
     await assertFails(updateDoc(doc(helper, `${base}/guestGifts/g-1`), { giftAmount: 1 }));
     await assertFails(updateDoc(doc(helper, `${base}/redPackets/payme`), { label: 'stolen' }));
-    await assertSucceeds(setDoc(doc(helper, `${base}/scanLog/scan-1`), {
+    await assertSucceeds(setDoc(doc(helper, `${base}/scanLog/g-1`), {
       guestId: 'G0001',
+      guestDocId: 'g-1',
       helperUid,
       scannedAt: Date.now(),
     }));
-    const scan = await getDoc(doc(helper, `${base}/scanLog/scan-1`));
+    const scan = await getDoc(doc(helper, `${base}/scanLog/g-1`));
     expect(scan.data()?.guestId).toBe('G0001');
     const guest = env.authenticatedContext(guestUid).firestore();
-    await assertFails(getDoc(doc(guest, `${base}/scanLog/scan-1`)));
+    await assertFails(getDoc(doc(guest, `${base}/scanLog/g-1`)));
   });
 
   it('a revoked helper cannot check in', async () => {
@@ -232,8 +235,9 @@ describe.skipIf(skipEmulator)('wedding day rules 19 — helper reception', () =>
       lastScannedAt: Date.now(),
     }));
     await assertFails(getDocs(collection(helper, `${base}/guestDirectory`)));
-    await assertFails(setDoc(doc(helper, `${base}/scanLog/scan-revoked`), {
+    await assertFails(setDoc(doc(helper, `${base}/scanLog/g-1`), {
       guestId: 'G0001',
+      guestDocId: 'g-1',
       helperUid: revokedUid,
       scannedAt: Date.now(),
     }));
@@ -241,41 +245,103 @@ describe.skipIf(skipEmulator)('wedding day rules 19 — helper reception', () =>
 
   it('the couple reception desk can record a scan', async () => {
     const desk = env.authenticatedContext(owner).firestore();
-    await assertSucceeds(setDoc(doc(desk, `${base}/scanLog/owner-scan`), {
+    await assertSucceeds(setDoc(doc(desk, `${base}/scanLog/g-1`), {
       guestId: 'G0001',
+      guestDocId: 'g-1',
       helperUid: owner,
       scannedAt: Date.now(),
     }));
     const co = env.authenticatedContext(partner).firestore();
-    await assertSucceeds(setDoc(doc(co, `${base}/scanLog/partner-scan`), {
-      guestId: 'G0001',
+    await assertSucceeds(setDoc(doc(co, `${base}/scanLog/g-2`), {
+      guestId: 'G0002',
+      guestDocId: 'g-2',
       helperUid: partner,
       scannedAt: Date.now(),
     }));
   });
 
-  // WD-05 — both helpers' scan logs land. A transaction should reject the second.
-  // vitest 2.1 has no it.fixme; skip keeps CI green until the write is idempotent.
-  it.skip('WD-05 a second check-in for the same guest is rejected', async () => {
-    const first = env.authenticatedContext(helperUid).firestore();
-    const second = env.authenticatedContext('wd-rule-helper-2').firestore();
+  it('WD-05 two helpers within one race leave one scan log', async () => {
+    const secondUid = 'wd-rule-helper-2';
     await env.withSecurityRulesDisabled(async (ctx) => {
-      await setDoc(doc(ctx.firestore(), `artifacts/${APP}/users/${owner}/helpers/wd-rule-helper-2`), {
+      await setDoc(doc(ctx.firestore(), `artifacts/${APP}/users/${owner}/helpers/${secondUid}`), {
         status: 'active',
         eventId,
+        helperUid: secondUid,
         perms: { canScan: true },
       });
     });
-    await assertSucceeds(setDoc(doc(first, `${base}/scanLog/a`), {
-      guestId: 'G0001',
-      helperUid,
-      scannedAt: 1,
-    }));
-    await assertFails(setDoc(doc(second, `${base}/scanLog/b`), {
-      guestId: 'G0001',
-      helperUid: 'wd-rule-helper-2',
-      scannedAt: 2,
-    }));
+    const first = env.authenticatedContext(helperUid).firestore();
+    const second = env.authenticatedContext(secondUid).firestore();
+    async function checkIn(db: ReturnType<typeof first>, uid: string, helperName: string) {
+      const logRef = doc(db, `${base}/scanLog/g-2`);
+      return runTransaction(db, async (tx) => {
+        const logSnap = await tx.get(logRef);
+        if (logSnap.exists()) {
+          const data = logSnap.data() || {};
+          return {
+            already: true,
+            message: alreadyCheckedInCopy({
+              helperName: data.helperName,
+              scannedAt: data.scannedAt,
+            }),
+          };
+        }
+        const now = Date.now();
+        tx.set(logRef, {
+          guestId: 'G0002',
+          guestDocId: 'g-2',
+          guestName: '李小美',
+          helperUid: uid,
+          helperName,
+          eventId,
+          scannedAt: now,
+          tableLabel: 'T04',
+        });
+        return { already: false as const, scannedAt: now };
+      });
+    }
+    async function checkInOrAlready(db: ReturnType<typeof first>, uid: string, helperName: string) {
+      try {
+        const result = await checkIn(db, uid, helperName);
+        if (!result.already) {
+          await updateDoc(doc(db, `${base}/guests/g-2`), {
+            hasAttended: true,
+            lastScannedBy: uid,
+            lastScannedByName: helperName,
+            lastScannedAt: result.scannedAt,
+          });
+        }
+        return result;
+      } catch (err) {
+        const code = String((err as { code?: string })?.code || '');
+        if (!code.includes('permission-denied')) throw err;
+        const snap = await getDoc(doc(db, `${base}/scanLog/g-2`));
+        if (!snap.exists()) throw err;
+        return {
+          already: true,
+          message: alreadyCheckedInCopy({
+            helperName: snap.data()?.helperName,
+            scannedAt: snap.data()?.scannedAt,
+          }),
+        };
+      }
+    }
+    const [left, right] = await Promise.all([
+      checkInOrAlready(first, helperUid, '接待一'),
+      checkInOrAlready(second, secondUid, '接待二'),
+    ]);
+    const outcomes = [left, right];
+    expect(outcomes.filter((item) => item.already).length).toBe(1);
+    expect(outcomes.filter((item) => !item.already).length).toBe(1);
+    const already = outcomes.find((item) => item.already);
+    expect(already?.message).toMatch(/已報到 ✓ 由 接待/);
+    const logs = await getDocs(collection(first, `${base}/scanLog`));
+    const forGuest = logs.docs.filter((row) => row.id === 'g-2' || row.data().guestDocId === 'g-2');
+    expect(forGuest).toHaveLength(1);
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const guestRow = await getDoc(doc(ctx.firestore(), `${base}/guests/g-2`));
+      expect(guestRow.data()?.hasAttended).toBe(true);
+    });
   });
 });
 
