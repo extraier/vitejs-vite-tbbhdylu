@@ -42,6 +42,7 @@ import { buildCanonicalVendorInviteUrl } from './vendorInviteUrl';
 // seeded-slot vendors un-routed in App.jsx (its auto-route
 // only fires when `useAuth().isVendor` flips true).
 import { setVendorClaim } from './vendors';
+import { publicVendorDirectoryFields } from './vendorDirectoryFields';
 // 2026-08-13 — C-01 (CRITICAL) fix. All four writers (activateSeededVendor,
 // sendVendorInviteEmail, bulkActivateVendors, plus the helper path) used
 // to stamp `invitationToken` onto the public /vendors/{slug} doc.
@@ -273,21 +274,10 @@ export const claimSeededVendor = onCall(
       );
     }
 
-    // Copy doc fields, drop slug-specific transient fields, mark as claimed.
-    // The transient fields are now in /vendorInvites/{slug} (separate doc),
-    // so we only need to scrub them from the directory copy defensively —
-    // belt-and-braces in case a pre-fix migration left any behind.
-    const {
-      invitationToken: _t,
-      invitationExpiresAt: _e,
-      signupStatus: _s,
-      invitedAt: _i,
-      invitedBy: _by,
-      claimedByUid: _cb,
-      claimedAt: _ca,
-      source: _src,
-      ...seedFields
-    } = data;
+    // Public directory fields only. Email, phone, plan, admin notes,
+    // and referral codes on the slug doc must not become world-readable
+    // on /vendors/{authUid}.
+    const seedFields = publicVendorDirectoryFields(data as Record<string, unknown>);
 
     const newDoc = {
       ...seedFields,
@@ -564,18 +554,8 @@ export const claimAndApplyAsVendor = onCall(
       );
     }
 
-    // Build the new doc: seed fields + wizard overlay.
-    const {
-      invitationToken: _t,
-      invitationExpiresAt: _e,
-      signupStatus: _s,
-      invitedAt: _i,
-      invitedBy: _by,
-      claimedByUid: _cb,
-      claimedAt: _ca,
-      source: _src,
-      ...seedFields
-    } = slugData as Record<string, unknown>;
+    // Build the new doc: public seed fields + wizard overlay.
+    const seedFields = publicVendorDirectoryFields(slugData as Record<string, unknown>);
 
     const sanitized = pickAllowed(data as unknown as Record<string, unknown>);
     const newDoc: Record<string, unknown> = {

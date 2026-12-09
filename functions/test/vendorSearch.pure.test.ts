@@ -3,6 +3,7 @@ import {
   collectVendorNameHits,
   normalizeVendorSearchCap,
   vendorSearchDenial,
+  vendorSearchVisible,
 } from '../src/vendorSearch.pure';
 
 describe('vendorSearchDenial', () => {
@@ -22,10 +23,12 @@ describe('vendorSearchDenial', () => {
 
 describe('collectVendorNameHits', () => {
   const vendors = [
-    { id: 'a', name: 'Alpha Studio', category: 'photo', serviceAreaCity: 'HK' },
-    { id: 'b', name: 'Beta Florist', category: 'flower', serviceAreaCity: 'HK' },
-    { id: 'c', name: 'Alpha Annex', category: 'photo', serviceAreaCity: 'KL' },
-    { id: 'd', name: 'Gamma', category: 'photo', serviceAreaCity: 'HK' },
+    { id: 'a', name: 'Alpha Studio', category: 'photo', serviceAreaCity: 'HK', status: 'approved' },
+    { id: 'b', name: 'Beta Florist', category: 'flower', serviceAreaCity: 'HK', status: 'approved' },
+    { id: 'c', name: 'Alpha Annex', category: 'photo', serviceAreaCity: 'KL', status: 'approved' },
+    { id: 'd', name: 'Gamma', category: 'photo', serviceAreaCity: 'HK', status: 'approved' },
+    { id: 'p', name: 'Alpha Pending', category: 'photo', serviceAreaCity: 'HK', status: 'pending' },
+    { id: 's', name: 'Alpha Suspended', category: 'photo', serviceAreaCity: 'HK', status: 'suspended' },
   ];
 
   function pagesOf<T>(rows: T[], pageSize: number) {
@@ -49,6 +52,9 @@ describe('collectVendorNameHits', () => {
     });
     expect(hits.map((h) => h.uid)).toEqual(['a', 'c']);
     expect(normalizeVendorSearchCap(999)).toBe(50);
+    expect(vendorSearchVisible('approved')).toBe(true);
+    expect(vendorSearchVisible('pending')).toBe(false);
+    expect(vendorSearchVisible('suspended')).toBe(false);
   });
 
   it('applies category while still reaching a later name match', async () => {

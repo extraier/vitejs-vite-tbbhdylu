@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { nextVendorView } from './vendorRoute';
+import { nextVendorView, vendorGateView } from './vendorRoute';
 
 describe('nextVendorView', () => {
   it('sends a returning vendor from the couple dashboard to the vendor dashboard once', () => {
@@ -40,6 +40,24 @@ describe('nextVendorView', () => {
       alreadyRouted: true,
       currentView: 'chat-room',
     }).view).toBe('chat-room');
+  });
+
+  it('sends a pending vendor to the waiting screen and a suspended vendor off the dashboard', () => {
+    expect(nextVendorView({
+      isVendor: true,
+      alreadyRouted: false,
+      currentView: 'events-dashboard',
+      vendorStatus: 'pending',
+    }).view).toBe('vendor-pending');
+    expect(nextVendorView({
+      isVendor: true,
+      alreadyRouted: false,
+      currentView: 'events-dashboard',
+      vendorStatus: 'suspended',
+    }).view).toBe('vendor-suspended');
+    expect(vendorGateView('pending')).toBe('vendor-pending');
+    expect(vendorGateView('deactivated')).toBe('vendor-suspended');
+    expect(vendorGateView('approved')).toBeNull();
   });
 
   it('does not route someone who is not a vendor', () => {

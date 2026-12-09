@@ -32,7 +32,8 @@ import { buildNewEventFields } from './lib/newEvent';
 import { entitlementIsPremium, invitationOwnerTier } from './lib/premiumAccess';
 import { guestListCollectionName, mergeGuestGifts } from './lib/guestGifts';
 import { requestGuestGiftSplit } from './lib/splitGuestGifts';
-import { nextVendorView } from './lib/vendorRoute';
+import { nextVendorView, vendorGateView } from './lib/vendorRoute';
+import { VendorAccountHold } from './components/VendorAccountHold';
 import { authEntryState, signedInVendorHashTarget } from './lib/authEntry';
 import { captureVendorInvite, pendingInviteRecord } from './lib/vendorInviteLink';
 import { eventsListPending } from './lib/eventsListPending';
@@ -2686,6 +2687,19 @@ export default function App() {
     vendorDocRef,
     [user?.uid, userRole],
   );
+  const vendorHold = vendorGateView(vendorProfile?.status);
+  useEffect(() => {
+    if (userRole !== 'vendor') return;
+    if (vendorProfileLoading && !vendorProfile) return;
+    if (currentView === 'vendor-onboarding') return;
+    if (vendorHold) {
+      if (currentView !== vendorHold) setCurrentView(vendorHold);
+      return;
+    }
+    if (currentView === 'vendor-pending' || currentView === 'vendor-suspended') {
+      setCurrentView('vendor-dashboard');
+    }
+  }, [userRole, vendorProfile, vendorProfileLoading, vendorHold, currentView]);
   // Vendors list /jobBoard, which has no coupleUid. Couples list
   // their own /jobRequests (coupleUid == auth.uid). A single
   // status==open query of /jobRequests used to return every
@@ -5559,7 +5573,11 @@ export default function App() {
               />
             )}
 
-            {userRole === 'vendor' && currentView === 'vendor-dashboard' && (
+            {userRole === 'vendor' && vendorHold && currentView !== 'vendor-onboarding' && (
+              <VendorAccountHold status={vendorProfile?.status} onLogout={handleVendorLogout} />
+            )}
+
+            {userRole === 'vendor' && currentView === 'vendor-dashboard' && !vendorHold && (
               <LazyScreen>
                 <VendorDashboard
                   user={user}
