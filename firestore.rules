@@ -710,6 +710,15 @@ match /{path=**}/events/{eventId} {
         allow read, write: if false;
       }
 
+      // Accounting copies made by deleteAccount before a wedding is
+      // removed. Clients cannot read or write them.
+      match /retainedPayments/{accountUid} {
+        allow read, write: if false;
+        match /items/{itemId} {
+          allow read, write: if false;
+        }
+      }
+
       // ---- Owner-scoped data --------------------------------------------
 
       match /users/{ownerUid} {

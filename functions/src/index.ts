@@ -988,6 +988,7 @@ export { splitEventGuestGifts, onGuestGiftFieldsWritten } from './guestGifts';
 
 // Wedding-day reception: undo, walk-in, and private find-seat search.
 export { undoCheckIn, addWalkInGuest, findSeat } from './reception';
+export { deleteAccount } from './accountDeletion';
 
 // 2026-07-18: helper invite SMTP email (Traditional-Chinese rich HTML).
 // The callable lives in ./helpersMail.ts — re-exported here so
