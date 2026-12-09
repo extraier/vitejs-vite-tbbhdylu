@@ -33,6 +33,9 @@ functions/.env.local
 vercel.json.bak
 .vercel/output
 
+# Android Firebase config (never commit)
+android/app/google-services.json
+
 # Hermes agent local planning / cache
 .hermes/
 .wedding-sim/
