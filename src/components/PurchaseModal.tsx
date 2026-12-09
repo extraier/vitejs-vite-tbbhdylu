@@ -16,6 +16,7 @@ import { httpsCallable } from 'firebase/functions';
 import { storage, functions, db, appId } from '../lib/firebase';
 import { X, CreditCard, Upload, Smartphone, Building2, Check, AlertCircle } from 'lucide-react';
 import type { UnlockType } from '../screens/EventsDashboard';
+import { isAndroidApp } from '../lib/nativeShell';
 
 // 2026-08-07 — Platform payment settings live in Firestore at
 // /artifacts/{appId}/platform/paymentSettings. Admin-only writes
@@ -217,6 +218,19 @@ export function PurchaseModal({ isOpen, onClose, ownerUid, onSuccess, lockedType
     setError(null);
     setReference('');
   };
+
+  if (isAndroidApp()) {
+    return (
+      <div className="fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center p-4">
+        <div className="bg-white rounded-2xl max-w-sm w-full p-6 text-center">
+          <p className="text-lg font-bold text-slate-800 mb-4">請到 savetheday.io 購買</p>
+          <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg bg-slate-900 text-white font-bold">
+            關閉
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

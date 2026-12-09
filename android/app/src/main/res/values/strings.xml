@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Save The Day</string>
+    <string name="title_activity_main">Save The Day</string>
+    <string name="package_name">io.savetheday.app</string>
+    <string name="custom_url_scheme">io.savetheday.app</string>
+    <string name="camera_rationale">接待處需要使用鏡頭掃描賓客嘅 QR code，先可以幫佢哋簽到。</string>
+</resources>

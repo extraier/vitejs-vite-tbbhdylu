@@ -1,0 +1,13 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "io.savetheday.app",
+      "sha256_cert_fingerprints": [
+        "TODO_DEBUG_SHA256",
+        "TODO_PLAY_UPLOAD_SHA256"
+      ]
+    }
+  }
+]
