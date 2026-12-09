@@ -5,7 +5,9 @@ import {
   maskGuestName,
   matchLiveGuests,
   presentFindSeatMatches,
-  rateLimitDecision,
+  findSeatAdmission,
+  FIND_SEAT_IP_LIMIT,
+  FIND_SEAT_TOKEN_LIMIT,
   validateWalkIn,
 } from '../src/reception.pure';
 
@@ -39,9 +41,22 @@ describe('reception callables', () => {
     expect(presentFindSeatMatches(moved.matches)[0].name).toBe('蔡美玲');
   });
 
-  it('blocks the 31st find-seat search in a minute', () => {
-    expect(rateLimitDecision(30)).toBe('allow');
-    expect(rateLimitDecision(31)).toBe('block');
+  it('allows 200 searches from one IP within a minute for one wedding', () => {
+    for (let n = 1; n <= 200; n += 1) {
+      expect(findSeatAdmission({ tokenCount: n, ipCount: n })).toBe('allow');
+    }
+    expect(findSeatAdmission({
+      tokenCount: FIND_SEAT_TOKEN_LIMIT,
+      ipCount: 1,
+    })).toBe('allow');
+    expect(findSeatAdmission({
+      tokenCount: FIND_SEAT_TOKEN_LIMIT + 1,
+      ipCount: 1,
+    })).toBe('block');
+    expect(findSeatAdmission({
+      tokenCount: 1,
+      ipCount: FIND_SEAT_IP_LIMIT + 1,
+    })).toBe('block');
   });
 
   it('checks undo and walk-in input', () => {

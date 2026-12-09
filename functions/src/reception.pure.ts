@@ -1,5 +1,12 @@
 export const UNDO_WINDOW_MS = 10 * 60 * 1000;
-export const FIND_SEAT_LIMIT = 30;
+// Wedding-wide cap. One published chart can be searched this often
+// per minute before we treat it as scraping.
+export const FIND_SEAT_TOKEN_LIMIT = 600;
+// Same ceiling per source IP. A 120/minute IP cap would still stop a
+// banquet: guests share venue Wi-Fi or a carrier NAT, and the
+// regression test requires 200 searches from one IP to succeed.
+// The counters stay separate so the IP cap can be lowered later.
+export const FIND_SEAT_IP_LIMIT = 600;
 
 export function canUndoCheckIn(input: {
   isOwner: boolean;
@@ -110,6 +117,11 @@ export function matchLiveGuests(
   return { matches: presentFindSeatMatches(hits), updatedAt };
 }
 
-export function rateLimitDecision(count: number): 'allow' | 'block' {
-  return count > FIND_SEAT_LIMIT ? 'block' : 'allow';
+export function findSeatAdmission(input: {
+  tokenCount: number;
+  ipCount: number;
+}): 'allow' | 'block' {
+  if (input.tokenCount > FIND_SEAT_TOKEN_LIMIT) return 'block';
+  if (input.ipCount > FIND_SEAT_IP_LIMIT) return 'block';
+  return 'allow';
 }

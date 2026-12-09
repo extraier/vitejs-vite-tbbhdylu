@@ -16,7 +16,7 @@ import {
   canUndoCheckIn,
   findSeatQueryError,
   matchLiveGuests,
-  rateLimitDecision,
+  findSeatAdmission,
   validateWalkIn,
 } from './reception.pure';
 
@@ -202,17 +202,24 @@ export const findSeat = onCall({ cors: true, region: REGION }, async (req) => {
 
   const ipHash = createHash('sha256').update(clientIp(req)).digest('hex').slice(0, 16);
   const bucket = Math.floor(Date.now() / 60_000);
-  const rateRef = db.doc(`artifacts/${APP_ID}/findSeatRate/${token}_${ipHash}`);
+  const rateId = (suffix: string) => `${token}_${suffix}`.replace(/\//g, '_');
+  const tokenRef = db.doc(`artifacts/${APP_ID}/findSeatRate/${rateId('token')}`);
+  const ipRef = db.doc(`artifacts/${APP_ID}/findSeatRate/${rateId(ipHash)}`);
   await db.runTransaction(async (tx) => {
-    const snap = await tx.get(rateRef);
-    const sameBucket = snap.data()?.bucket === bucket;
-    const count = (sameBucket ? Number(snap.data()?.count || 0) : 0) + 1;
-    if (rateLimitDecision(count) === 'block') {
+    const tokenSnap = await tx.get(tokenRef);
+    const ipSnap = await tx.get(ipRef);
+    const tokenCount = (tokenSnap.data()?.bucket === bucket ? Number(tokenSnap.data()?.count || 0) : 0) + 1;
+    const ipCount = (ipSnap.data()?.bucket === bucket ? Number(ipSnap.data()?.count || 0) : 0) + 1;
+    if (findSeatAdmission({ tokenCount, ipCount }) === 'block') {
       throw new HttpsError('resource-exhausted', '搜尋太密，請稍後再試。');
     }
-    tx.set(rateRef, { bucket, count, token });
+    tx.set(tokenRef, { bucket, count: tokenCount, token });
+    tx.set(ipRef, { bucket, count: ipCount, token });
   });
 
+  // Known cost: each search reads guests, tableAssignments, and tables
+  // (400+ reads on a full banquet). Fine at current sizes. A later
+  // option is one compact live index doc per event.
   const root = eventRef(ownerUid, eventId);
   const [guestSnap, assignmentSnap, tableSnap] = await Promise.all([
     root.collection('guests').get(),
