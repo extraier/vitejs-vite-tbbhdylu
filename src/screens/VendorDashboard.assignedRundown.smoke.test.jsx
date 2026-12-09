@@ -114,6 +114,67 @@ describe('VendorDashboard — assigned rundown + resources', () => {
     expect(screen.getByText('場地平面圖')).toBeTruthy();
   });
 
+  it('renders an assigned task and its comment button', () => {
+    render(
+      <VendorDashboard
+        {...baseProps}
+        assignedTasks={[{
+          id: 'task-1',
+          ownerUid: 'couple-1',
+          eventId: 'event-1',
+          title: '新娘化妝',
+          status: 'pending',
+          eventName: 'Roger & Joy',
+          eventDate: '2027-01-01',
+        }]}
+      />,
+    );
+    expect(screen.getByText('✅ 待辦任務 (1)')).toBeTruthy();
+    expect(screen.getByText('新娘化妝')).toBeTruthy();
+    expect(screen.getByLabelText('留言溝通')).toBeTruthy();
+  });
+
+  it('sorts numeric projection start times without crashing', () => {
+    render(
+      <VendorDashboard
+        {...baseProps}
+        assignedTasks={[{
+          id: 'task-1',
+          ownerUid: 'couple-1',
+          eventId: 'event-1',
+          title: '新娘化妝',
+          status: 'pending',
+          eventName: 'Roger & Joy',
+          eventDate: '2027-01-01',
+        }]}
+        vendorRundownSnapshots={[
+          {
+            id: 'run-other',
+            ownerUid: 'couple-1',
+            eventId: 'event-1',
+            title: '儀式攝影',
+            startTime: Date.parse('2027-01-01T16:00:00+08:00'),
+            isAssignedToViewer: false,
+            sequence: 2,
+          },
+          {
+            id: 'run-mine',
+            ownerUid: 'couple-1',
+            eventId: 'event-1',
+            title: '新娘化妝',
+            startTime: Date.parse('2027-01-01T13:00:00+08:00'),
+            isAssignedToViewer: true,
+            sequence: 1,
+          },
+        ]}
+      />,
+    );
+    expect(screen.getAllByText('新娘化妝').length).toBeGreaterThan(0);
+    expect(screen.getByText('儀式攝影')).toBeTruthy();
+    expect(screen.getByText('13:00')).toBeTruthy();
+    expect(screen.getByText('16:00')).toBeTruthy();
+  });
+
   it('shows an empty-state hint when nothing is assigned (regression: silent empty)', () => {
     render(<VendorDashboard {...baseProps} />);
     expect(screen.getByText(/暫時未有指派工作/)).toBeTruthy();

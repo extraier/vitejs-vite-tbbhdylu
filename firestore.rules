@@ -296,6 +296,34 @@ match /{path=**}/events/{eventId} {
               'lastMessagePreview', 'coupleUnread', 'vendorUnread'];
     }
 
+    // The other party's unread counter may only rise by 1 (the
+    // sendMessage increment). Zeroing it, deleting it, or jumping it
+    // hides or inflates their badge. Each side still sets its own
+    // counter to 0 when it marks the thread read.
+    function recipientUnreadOk(field) {
+      return !(field in request.resource.data.diff(resource.data).affectedKeys())
+        || (
+          request.resource.data[field] is int
+          && request.resource.data[field] == (
+            resource.data.keys().hasAll([field]) && resource.data[field] is int
+              ? resource.data[field] + 1
+              : 1
+          )
+        );
+    }
+
+    function inquiryPartyUpdateOk() {
+      return isSignedIn()
+        && isThreadParty(resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(inquiryMutableKeys())
+        && (
+          request.auth.uid == resource.data.vendorUid
+            ? recipientUnreadOk('coupleUnread')
+            : recipientUnreadOk('vendorUnread')
+        );
+    }
+
     function proposalMutableKeys() {
       return ['message'];
     }
@@ -2170,10 +2198,7 @@ match /{path=**}/events/{eventId} {
         // read resource.data). Update uses the pre-update parties
         // and a field allowlist so vendorUid / coupleUid cannot be
         // rewritten to the caller's uid.
-        allow update: if isSignedIn()
-          && isThreadParty(resource.data)
-          && request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(inquiryMutableKeys());
+        allow update: if inquiryPartyUpdateOk();
         allow delete: if isAdmin()
           || (isSignedIn() && (
             resource.data.vendorUid == request.auth.uid
@@ -2191,7 +2216,12 @@ match /{path=**}/events/{eventId} {
           allow create: if isSignedIn()
             && request.resource.data.keys().hasAll(['senderUid', 'senderRole', 'text', 'createdAt'])
             && request.resource.data.senderUid == request.auth.uid
-            && request.resource.data.senderRole is string
+            && (
+              (request.resource.data.senderRole == 'vendor'
+                && get(/databases/$(database)/documents/artifacts/$(appId)/users/$(ownerUid)/vendorInquiries/$(inquiryId)).data.vendorUid == request.auth.uid)
+              || (request.resource.data.senderRole == 'couple'
+                && get(/databases/$(database)/documents/artifacts/$(appId)/users/$(ownerUid)/vendorInquiries/$(inquiryId)).data.coupleUid == request.auth.uid)
+            )
             && request.resource.data.text is string
             && request.resource.data.text.size() <= 4000
             && request.resource.data.createdAt is timestamp
@@ -2247,10 +2277,7 @@ match /{path=**}/events/{eventId} {
       // does not read a null resource (2026-07-28). Update requires
       // the pre-update party and may only touch the mutable fields
       // lib/chat.js writes after the thread exists.
-      allow update: if isSignedIn()
-        && isThreadParty(resource.data)
-        && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(inquiryMutableKeys());
+      allow update: if inquiryPartyUpdateOk();
       allow delete: if isAdmin()
         || (isSignedIn() && (
           resource.data.vendorUid == request.auth.uid
@@ -2271,7 +2298,12 @@ match /{path=**}/events/{eventId} {
         allow create: if isSignedIn()
           && request.resource.data.keys().hasAll(['senderUid', 'senderRole', 'text', 'createdAt'])
           && request.resource.data.senderUid == request.auth.uid
-          && request.resource.data.senderRole is string
+          && (
+            (request.resource.data.senderRole == 'vendor'
+              && get(/databases/$(database)/documents/artifacts/$(appId)/vendorInquiries/$(inquiryId)).data.vendorUid == request.auth.uid)
+            || (request.resource.data.senderRole == 'couple'
+              && get(/databases/$(database)/documents/artifacts/$(appId)/vendorInquiries/$(inquiryId)).data.coupleUid == request.auth.uid)
+          )
           && request.resource.data.text is string
           && request.resource.data.text.size() <= 4000
           && request.resource.data.createdAt is timestamp
@@ -2348,9 +2380,18 @@ match /{path=**}/events/{eventId} {
       // update. Other vendor fields are still protected by the outer
       // write rule above.
       match /pendingInvites/{inviteId} {
+        // One invite per signed-in user per vendor. addDoc used to mint
+        // a new id on every tap, and onPendingInviteCreated emails
+        // whatever address is on the doc. The doc id is the caller's
+        // uid, so a second create is an update (admin-only) and cannot
+        // re-fire the mail trigger.
         allow create: if isSignedIn()
-          && request.resource.data.keys().hasAll(['email', 'requestedAt', 'status'])
+          && inviteId == request.auth.uid
+          && exists(/databases/$(database)/documents/vendors/$(vendorUid))
+          && request.resource.data.keys().hasOnly(['email', 'requestedAt', 'status', 'requestedBy'])
+          && request.resource.data.requestedBy == request.auth.uid
           && request.resource.data.email is string
+          && request.resource.data.email.size() <= 200
           && request.resource.data.email.matches('[^@\\s]+@[^@\\s]+\\.[^@\\s]+')
           && request.resource.data.status == 'pending'
           && request.resource.data.requestedAt is timestamp;

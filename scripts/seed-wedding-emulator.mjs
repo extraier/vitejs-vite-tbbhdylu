@@ -196,6 +196,240 @@ async function ensureAuthUser(auth, { uid, email, displayName }) {
   }
 }
 
+async function seedVendorSide(db, auth, { ownerUid, eventId, now }) {
+  const coupleB = 'wd-couple-b';
+  const eventB = 'wd-couple-b-wedding';
+  await ensureAuthUser(auth, {
+    uid: coupleB,
+    email: 'couple.b@wedding.test',
+    displayName: '張小芳',
+  });
+  const vendors = [
+    {
+      uid: 'vsim-photo',
+      email: 'v1.studio@gmail.com',
+      name: '光影工作室 Light & Frame',
+      category: 'photography',
+      status: 'approved',
+      plan: 'paid',
+      signupStatus: 'claimed',
+      auth: true,
+    },
+    {
+      uid: 'vsim-mua',
+      email: 'v2.mua@gmail.com',
+      name: '凝妝化妝',
+      category: 'makeup',
+      status: 'approved',
+      plan: 'paid',
+      signupStatus: 'claimed',
+      auth: true,
+    },
+    {
+      uid: 'vsim-florist',
+      email: 'v3.florist@gmail.com',
+      name: '花間 Florist',
+      category: 'florist',
+      status: 'approved',
+      plan: 'free',
+      signupStatus: 'claimed',
+      auth: true,
+    },
+    {
+      uid: 'vsim-emcee',
+      email: 'v4.emcee@gmail.com',
+      name: '司儀阿明',
+      category: 'emcee',
+      status: 'pending',
+      plan: 'free',
+      signupStatus: 'invited',
+      auth: true,
+    },
+    {
+      uid: 'vsim-band',
+      email: 'v5.band@gmail.com',
+      name: '熱場樂隊',
+      category: 'band',
+      status: 'suspended',
+      plan: 'paid',
+      signupStatus: 'claimed',
+      auth: true,
+    },
+    {
+      uid: 'vsim-banquet',
+      email: 'banquet@venue.hk',
+      name: '海景酒家宴會廳',
+      category: 'banquet',
+      status: 'approved',
+      plan: 'free',
+      signupStatus: 'invited',
+      auth: false,
+    },
+  ];
+
+  for (const vendor of vendors) {
+    if (vendor.auth) {
+      await ensureAuthUser(auth, {
+        uid: vendor.uid,
+        email: vendor.email,
+        displayName: vendor.name,
+      });
+      await auth.setCustomUserClaims(vendor.uid, { vendor: true });
+      await db.doc(`artifacts/${APP_ID}/users/${vendor.uid}`).set({
+        uid: vendor.uid,
+        role: 'vendor',
+        displayName: vendor.name,
+        email: vendor.email,
+      }, { merge: true });
+    }
+    await db.doc(`vendors/${vendor.uid}`).set({
+      name: vendor.name,
+      category: vendor.category,
+      status: vendor.status,
+      plan: vendor.plan,
+      signupStatus: vendor.signupStatus,
+      email: vendor.email,
+      phone: vendor.uid === 'vsim-photo' ? '+85290001111' : '',
+      rating: vendor.uid === 'vsim-photo' ? 4.8 : 0,
+      vendorUid: vendor.uid,
+      ownerUid: vendor.uid,
+    });
+  }
+
+  // Invite addressed to the studio inbox. The photographer signs in
+  // with a different Gmail, so email matching does not attach it.
+  await db.doc(`artifacts/${APP_ID}/users/${ownerUid}/vendorContacts/vsim-photo-invite`).set({
+    vendorName: '光影工作室 Light & Frame',
+    category: 'photography',
+    vendorEmail: 'v1@studio.hk',
+    linkedVendorUid: '',
+    eventId,
+  });
+  await db.doc('vendorInvites/vsim-photo').set({
+    invitedEmail: 'v1@studio.hk',
+    signupStatus: 'invited',
+    invitedBy: ownerUid,
+  });
+
+  const coupleBRoot = db.doc(`artifacts/${APP_ID}/users/${coupleB}`);
+  await coupleBRoot.set({ uid: coupleB, role: 'owner', displayName: '張小芳', email: 'couple.b@wedding.test' }, { merge: true });
+  const eventBRef = coupleBRoot.collection('events').doc(eventB);
+  await eventBRef.set({
+    name: '張小芳 婚禮',
+    date: '2026-11-02',
+    time: '18:00',
+    venue: '灣仔會展',
+    coOwners: [],
+    _ownerUid: coupleB,
+    budget: 180000,
+  });
+  await eventBRef.collection('guests').doc('gst-b1').set({
+    name: '乙方嘉賓',
+    phone: '+85261112222',
+    email: 'guest.b@wedding.test',
+    hasAttended: false,
+  });
+
+  const eventARef = db.doc(`artifacts/${APP_ID}/users/${ownerUid}/events/${eventId}`);
+  const assignments = [
+    { vendorUid: 'vsim-photo', taskId: 'task-photo', title: '儀式攝影', eventRef: eventARef, ownerUid, eventId },
+    { vendorUid: 'vsim-mua', taskId: 'task-mua', title: '新娘化妝', eventRef: eventARef, ownerUid, eventId },
+    { vendorUid: 'vsim-photo', taskId: 'task-photo-b', title: '乙方外影', eventRef: eventBRef, ownerUid: coupleB, eventId: eventB },
+  ];
+  for (const row of assignments) {
+    await row.eventRef.collection('tasks').doc(row.taskId).set({
+      title: row.title,
+      status: 'pending',
+      assignedVendorUid: row.vendorUid,
+      eventId: row.eventId,
+      notes: '',
+    });
+    await row.eventRef.collection('rundown').doc(row.taskId).set({
+      title: row.title,
+      assignedVendorUid: row.vendorUid,
+      startTime: '15:00',
+      endTime: '16:00',
+      location: row.eventId === eventB ? '灣仔會展' : '九龍香格里拉大酒店',
+    });
+    await row.eventRef.collection('resources').doc(row.taskId).set({
+      title: `${row.title} 物資`,
+      assignedVendorUid: row.vendorUid,
+    });
+    await row.eventRef.collection('vendorAccess').doc(row.vendorUid).set({
+      vendorUid: row.vendorUid,
+      ownerUid: row.ownerUid,
+      eventId: row.eventId,
+      grantedAt: now,
+    });
+    await row.eventRef.collection('vendorViews').doc(row.vendorUid).collection('rundown').doc(row.taskId).set({
+      ownerUid: row.ownerUid,
+      eventId: row.eventId,
+      vendorUid: row.vendorUid,
+      entryId: row.taskId,
+      title: row.title,
+      location: row.eventId === eventB ? '灣仔會展' : '九龍香格里拉大酒店',
+      isAssignedToViewer: true,
+      operationalStatus: 'scheduled',
+    });
+  }
+
+  // V2's projection also carries V1's slot title and time, which is
+  // what the assignment trigger writes for non-assigned viewers.
+  await eventARef.collection('vendorViews').doc('vsim-mua').collection('rundown').doc('task-photo').set({
+    ownerUid,
+    eventId,
+    vendorUid: 'vsim-mua',
+    entryId: 'task-photo',
+    title: '儀式攝影',
+    location: '九龍香格里拉大酒店',
+    startTime: now,
+    isAssignedToViewer: false,
+    operationalStatus: 'scheduled',
+  });
+
+  const inquiry = (vendorUid, vendorName) => {
+    const id = [ownerUid, vendorUid].sort().join('__');
+    return db.doc(`artifacts/${APP_ID}/vendorInquiries/${id}`).set({
+      vendorUid,
+      coupleUid: ownerUid,
+      vendorName,
+      coupleName: '陳大文',
+      eventId,
+      createdAt: now,
+      lastMessageAt: now,
+      lastMessagePreview: '請問幾點到場？',
+      coupleUnread: 0,
+      vendorUnread: 1,
+    });
+  };
+  await inquiry('vsim-photo', '光影工作室 Light & Frame');
+  await inquiry('vsim-mua', '凝妝化妝');
+  await eventARef.collection('rundown').doc('task-photo').collection('vendorDelayReports').doc('delay-1').set({
+    vendorUid: 'vsim-photo',
+    delayMinutes: 20,
+    note: '塞車',
+    status: 'pending',
+    createdAt: now,
+  });
+
+  return {
+    coupleB,
+    eventB,
+    inviteEmail: 'v1@studio.hk',
+    signInEmail: 'v1.studio@gmail.com',
+    vendors: vendors.map((vendor) => ({
+      uid: vendor.uid,
+      email: vendor.email,
+      name: vendor.name,
+      category: vendor.category,
+      status: vendor.status,
+      plan: vendor.plan,
+      signupStatus: vendor.signupStatus,
+      hasAuth: vendor.auth,
+    })),
+  };
+}
+
 function isDirectRun() {
   const entry = process.argv[1];
   if (!entry) return false;
@@ -453,6 +687,8 @@ async function main() {
     qrUrl: buildInvitationUrl(origin, ownerUid, eventId, guest.guestId),
   });
 
+  const vendorSide = await seedVendorSide(db, auth, { ownerUid, eventId, now });
+
   const manifest = {
     projectId: PROJECT_ID,
     appId: APP_ID,
@@ -498,6 +734,7 @@ async function main() {
       qrUrl: buildInvitationUrl(origin, ownerUid, otherEventId, 'GOTHER'),
     },
     sampleCheckIn: highlight(guests[20]),
+    vendorSide,
   };
 
   const outPath = process.env.WEDDING_SEED_MANIFEST

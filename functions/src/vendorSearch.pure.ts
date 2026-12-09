@@ -32,7 +32,13 @@ export interface VendorSearchRow<C> {
   name: unknown;
   category: unknown;
   serviceAreaCity: unknown;
+  status?: unknown;
   cursor: C;
+}
+
+/** Same gate as the public directory: only approved vendors are searchable. */
+export function vendorSearchVisible(status: unknown): boolean {
+  return status === 'approved';
 }
 
 export function vendorSearchDenial(
@@ -81,6 +87,7 @@ export async function collectVendorNameHits<C>(args: {
       scanned += 1;
       cursor = row.cursor;
       if (scanned > maxScan) break;
+      if (!vendorSearchVisible(row.status)) continue;
       const rowCategory = typeof row.category === 'string' ? row.category : '';
       if (category && rowCategory !== category) continue;
       if (!vendorNameMatches(row.name, args.needle)) continue;
