@@ -98,3 +98,53 @@ export function shouldDeleteInquiry(
 ): boolean {
   return doc.vendorUid === uid || doc.coupleUid === uid || doc.vendorSlug === uid || doc.fromUid === uid;
 }
+
+/**
+ * Shown when the path owner still has a partner. redeemPartnerInviteV2
+ * writes both signals together; removePartnerV2 clears the array entry
+ * and sets the coOwners doc to status "revoked". Either leftover signal
+ * means the partner still shares the wedding.
+ */
+export const CO_OWNER_BLOCK_MESSAGE =
+  '你嘅婚禮仲有另一半共同管理。請先喺婚禮設定移除對方，或者聯絡我哋轉移婚禮，之後再刪除帳戶。';
+
+export interface CoOwnerMembership {
+  id: string;
+  status?: unknown;
+  coOwnerUid?: unknown;
+}
+
+/** Uids on this event besides the path owner. The owner is often in the array too. */
+export function otherCoOwnerUids(coOwners: unknown, ownerUid: string): string[] {
+  if (!Array.isArray(coOwners)) return [];
+  const seen = new Set<string>();
+  for (const entry of coOwners) {
+    if (typeof entry !== 'string') continue;
+    const partnerUid = entry.trim();
+    if (!partnerUid || partnerUid === ownerUid) continue;
+    seen.add(partnerUid);
+  }
+  return [...seen];
+}
+
+/**
+ * users/{ownerUid}/coOwners/{partnerUid} with status "active".
+ * "revoked" and "pending" do not count. Helpers live in a different collection.
+ */
+export function coOwnerDocIsActive(doc: CoOwnerMembership, ownerUid: string): boolean {
+  if (doc.status !== 'active') return false;
+  const fromField = typeof doc.coOwnerUid === 'string' ? doc.coOwnerUid.trim() : '';
+  const partnerUid = fromField || doc.id;
+  return Boolean(partnerUid) && partnerUid !== ownerUid;
+}
+
+export function ownedAccountHasActiveCoOwner(args: {
+  ownerUid: string;
+  events: Array<{ coOwners?: unknown }>;
+  coOwnerDocs: CoOwnerMembership[];
+}): boolean {
+  if (args.events.some((event) => otherCoOwnerUids(event.coOwners, args.ownerUid).length > 0)) {
+    return true;
+  }
+  return args.coOwnerDocs.some((doc) => coOwnerDocIsActive(doc, args.ownerUid));
+}

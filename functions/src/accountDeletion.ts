@@ -4,6 +4,8 @@
  * audit amounts are copied or left in place for accounting.
  *
  * A co-owner is removed from someone else's wedding. That wedding stays.
+ * If this user owns a wedding that still has an active partner, nothing
+ * is deleted. Auth is deleted last so a failed run can be retried.
  */
 
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
@@ -12,17 +14,22 @@ import { getAuth } from 'firebase-admin/auth';
 import {
   FieldValue,
   getFirestore,
+  type CollectionReference,
+  type DocumentData,
   type DocumentReference,
   type Firestore,
   type QueryDocumentSnapshot,
+  type UpdateData,
 } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import {
   APP_ID,
+  CO_OWNER_BLOCK_MESSAGE,
   confirmTextAccepted,
   deletedStoragePrefixes,
   eventDeletionDecision,
   isVendorProjectionPath,
+  ownedAccountHasActiveCoOwner,
   parseUserEventPath,
   retainedPaymentRecord,
   userSubcollectionAction,
@@ -30,6 +37,38 @@ import {
 
 function ensureApp() {
   if (getApps().length === 0) initializeApp();
+}
+
+function isMissingDoc(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const code = (err as { code?: unknown }).code;
+  return code === 5 || code === '5' || code === 'not-found' || code === 'NOT_FOUND';
+}
+
+function isAuthUserMissing(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  return (err as { code?: unknown }).code === 'auth/user-not-found';
+}
+
+async function deleteTree(db: Firestore, ref: DocumentReference | CollectionReference) {
+  try {
+    await db.recursiveDelete(ref);
+  } catch (err) {
+    if (isMissingDoc(err)) return;
+    throw err;
+  }
+}
+
+async function updateIfPresent(
+  ref: DocumentReference,
+  data: UpdateData<DocumentData>,
+) {
+  try {
+    await ref.update(data);
+  } catch (err) {
+    if (isMissingDoc(err)) return;
+    throw err;
+  }
 }
 
 async function deleteQueryDocs(docs: QueryDocumentSnapshot[]) {
@@ -63,6 +102,20 @@ export async function executeAccountDeletion(args: {
   const email = String(args.email || '').trim().toLowerCase();
   const userRef = db.collection('artifacts').doc(APP_ID).collection('users').doc(uid);
 
+  const ownedEvents = await userRef.collection('events').get();
+  const coOwnerSnap = await userRef.collection('coOwners').get();
+  if (ownedAccountHasActiveCoOwner({
+    ownerUid: uid,
+    events: ownedEvents.docs.map((doc) => ({ coOwners: doc.get('coOwners') })),
+    coOwnerDocs: coOwnerSnap.docs.map((doc) => ({
+      id: doc.id,
+      status: doc.get('status'),
+      coOwnerUid: doc.get('coOwnerUid'),
+    })),
+  })) {
+    throw new HttpsError('failed-precondition', CO_OWNER_BLOCK_MESSAGE);
+  }
+
   const coOwned = await db.collectionGroup('events').where('coOwners', 'array-contains', uid).get();
   for (const event of coOwned.docs) {
     const parsed = parseUserEventPath(event.ref.path);
@@ -74,7 +127,7 @@ export async function executeAccountDeletion(args: {
       coOwners: event.get('coOwners'),
     }, uid);
     if (decision !== 'remove-co-owner') continue;
-    await event.ref.update({ coOwners: FieldValue.arrayRemove(uid) });
+    await updateIfPresent(event.ref, { coOwners: FieldValue.arrayRemove(uid) });
     await db.doc(`artifacts/${APP_ID}/users/${parsed.ownerUid}/coOwners/${uid}`).delete();
   }
 
@@ -99,7 +152,7 @@ export async function executeAccountDeletion(args: {
   const publishers = await db.collection(`artifacts/${APP_ID}/seatingPublishers`).where('ownerUid', '==', uid).get();
   for (const publisher of publishers.docs) {
     const token = publisher.id;
-    await db.recursiveDelete(db.doc(`artifacts/${APP_ID}/findSeatAssignments/${token}`));
+    await deleteTree(db, db.doc(`artifacts/${APP_ID}/findSeatAssignments/${token}`));
     await db.doc(`artifacts/${APP_ID}/publicSeating/${token}`).delete();
     await publisher.ref.delete();
   }
@@ -115,7 +168,7 @@ export async function executeAccountDeletion(args: {
       for (const doc of snap.docs) {
         if (inquiryIds.has(doc.ref.path)) continue;
         inquiryIds.add(doc.ref.path);
-        await db.recursiveDelete(doc.ref);
+        await deleteTree(db, doc.ref);
       }
     }
   }
@@ -141,10 +194,7 @@ export async function executeAccountDeletion(args: {
   vendorRefs.set(uid, db.collection('vendors').doc(uid));
   for (const doc of vendorDocs.docs) vendorRefs.set(doc.id, doc.ref);
   for (const ref of vendorRefs.values()) {
-    await db.recursiveDelete(ref).catch((err: { code?: number }) => {
-      if (err?.code === 5) return;
-      throw err;
-    });
+    await deleteTree(db, ref);
   }
 
   const touchedEvents = new Set<string>();
@@ -168,7 +218,7 @@ export async function executeAccountDeletion(args: {
   for (const key of touchedEvents) {
     const [ownerUid, eventId] = key.split('/');
     const eventRef = db.collection('artifacts').doc(APP_ID).collection('users').doc(ownerUid).collection('events').doc(eventId);
-    await db.recursiveDelete(eventRef.collection('vendorViews').doc(uid));
+    await deleteTree(db, eventRef.collection('vendorViews').doc(uid));
     await eventRef.collection('vendorAccess').doc(uid).delete();
   }
 
@@ -183,11 +233,11 @@ export async function executeAccountDeletion(args: {
       const events = await col.get();
       for (const event of events.docs) {
         await retainEventPayments(db, event.ref, uid);
-        await db.recursiveDelete(event.ref);
+        await deleteTree(db, event.ref);
       }
       continue;
     }
-    await db.recursiveDelete(col);
+    await deleteTree(db, col);
   }
   await userRef.delete();
 
@@ -195,7 +245,11 @@ export async function executeAccountDeletion(args: {
     await args.deleteStoragePrefix(prefix);
   }
 
-  await args.deleteAuthUser(uid);
+  try {
+    await args.deleteAuthUser(uid);
+  } catch (err) {
+    if (!isAuthUserMissing(err)) throw err;
+  }
   return { ok: true };
 }
 

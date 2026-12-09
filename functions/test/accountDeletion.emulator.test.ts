@@ -127,4 +127,146 @@ describe.skipIf(!RUN)('deleteAccount on the Firestore emulator', () => {
     expect(prefixes).toContain('vendors/uid-b/portfolio/');
     expect(prefixes).not.toContain('payment-receipts/uid-b/');
   });
+
+  it('refuses while an owned wedding still has an active co-owner, then deletes after removal', async () => {
+    const owner = 'co-owner-a';
+    const partner = 'co-partner-b';
+    const event = db.doc(`artifacts/${APP}/users/${owner}/events/wedding-co`);
+    await event.set({ userId: owner, coOwners: [owner, partner], title: '共同管理' });
+    await event.collection('guests').doc('g1').set({ name: '嘉賓' });
+    await event.collection('tables').doc('t1').set({ label: '主家' });
+    await event.collection('rundown').doc('slot').set({ title: '進場' });
+    await event.collection('payments').doc('p1').set({
+      paymentId: 'p1',
+      ownerUid: owner,
+      eventId: 'wedding-co',
+      amount: 800,
+      kind: 'red-packet-self-report',
+      guestName: '不應保留',
+    });
+    await db.doc(`artifacts/${APP}/users/${owner}/coOwners/${partner}`).set({
+      coOwnerUid: partner,
+      email: 'partner@example.com',
+      status: 'active',
+    });
+    await db.doc(`artifacts/${APP}/users/${owner}`).set({ email: 'owner@example.com' });
+
+    const deletedAuth: string[] = [];
+    const prefixes: string[] = [];
+    const attempt = () => executeAccountDeletion({
+      uid: owner,
+      email: 'owner@example.com',
+      confirm: '刪除',
+      db,
+      deleteAuthUser: async (id) => { deletedAuth.push(id); },
+      deleteStoragePrefix: async (prefix) => { prefixes.push(prefix); },
+    });
+
+    await expect(attempt()).rejects.toThrow('你嘅婚禮仲有另一半共同管理');
+    expect(deletedAuth).toEqual([]);
+    expect(prefixes).toEqual([]);
+    expect((await event.get()).exists).toBe(true);
+    expect((await event.get()).get('coOwners')).toEqual([owner, partner]);
+    expect((await event.collection('guests').doc('g1').get()).get('name')).toBe('嘉賓');
+    expect((await event.collection('tables').doc('t1').get()).get('label')).toBe('主家');
+    expect((await event.collection('rundown').doc('slot').get()).get('title')).toBe('進場');
+    expect((await db.doc(`artifacts/${APP}/users/${owner}/coOwners/${partner}`).get()).get('status')).toBe('active');
+    expect((await db.doc(`artifacts/${APP}/users/${owner}`).get()).exists).toBe(true);
+    expect((await db.doc(`artifacts/${APP}/retainedPayments/${owner}/items/wedding-co_p1`).get()).exists).toBe(false);
+
+    await event.update({ coOwners: [owner] });
+    await db.doc(`artifacts/${APP}/users/${owner}/coOwners/${partner}`).set({
+      status: 'revoked',
+      coOwnerUid: partner,
+    }, { merge: true });
+
+    await attempt();
+    expect(deletedAuth).toEqual([owner]);
+    expect((await event.get()).exists).toBe(false);
+    expect((await event.collection('guests').doc('g1').get()).exists).toBe(false);
+    expect((await event.collection('tables').doc('t1').get()).exists).toBe(false);
+    expect((await event.collection('rundown').doc('slot').get()).exists).toBe(false);
+    expect((await db.doc(`artifacts/${APP}/users/${owner}/coOwners/${partner}`).get()).exists).toBe(false);
+    expect((await db.doc(`artifacts/${APP}/users/${owner}`).get()).exists).toBe(false);
+    const retained = await db.doc(`artifacts/${APP}/retainedPayments/${owner}/items/wedding-co_p1`).get();
+    expect(retained.get('amount')).toBe(800);
+    expect(retained.get('guestName')).toBeUndefined();
+  });
+
+  it('refuses when only the coOwners doc is still active', async () => {
+    const owner = 'co-owner-doc-only';
+    const partner = 'co-partner-doc-only';
+    const event = db.doc(`artifacts/${APP}/users/${owner}/events/wedding-doc`);
+    await event.set({ userId: owner, coOwners: [owner], title: '文件仲係 active' });
+    await event.collection('guests').doc('g1').set({ name: '嘉賓' });
+    await db.doc(`artifacts/${APP}/users/${owner}/coOwners/${partner}`).set({
+      coOwnerUid: partner,
+      status: 'active',
+    });
+    const deletedAuth: string[] = [];
+    await expect(executeAccountDeletion({
+      uid: owner,
+      email: null,
+      confirm: '刪除',
+      db,
+      deleteAuthUser: async (id) => { deletedAuth.push(id); },
+      deleteStoragePrefix: async () => undefined,
+    })).rejects.toThrow('另一半共同管理');
+    expect(deletedAuth).toEqual([]);
+    expect((await event.collection('guests').doc('g1').get()).exists).toBe(true);
+  });
+
+  it('finishes on a second call when the first fails before Auth is deleted', async () => {
+    const uid = 'retry-owner';
+    const event = db.doc(`artifacts/${APP}/users/${uid}/events/wedding-retry`);
+    await event.set({ userId: uid, coOwners: [uid], title: '重試' });
+    await event.collection('guests').doc('g1').set({ name: '自己的賓客' });
+    await db.doc(`artifacts/${APP}/users/${uid}/paymentReceipts/r1`).set({ amount: 40, status: 'approved' });
+    await db.doc(`vendors/${uid}`).set({ name: 'Retry Studio', claimedByUid: uid });
+
+    const deletedAuth: string[] = [];
+    let storageCalls = 0;
+    const run = () => executeAccountDeletion({
+      uid,
+      email: 'retry@example.com',
+      confirm: '刪除',
+      db,
+      deleteAuthUser: async (id) => { deletedAuth.push(id); },
+      deleteStoragePrefix: async () => {
+        storageCalls += 1;
+        if (storageCalls === 1) throw new Error('storage failed halfway');
+      },
+    });
+
+    await expect(run()).rejects.toThrow('storage failed halfway');
+    expect(deletedAuth).toEqual([]);
+    expect((await event.collection('guests').doc('g1').get()).exists).toBe(false);
+    expect((await db.doc(`artifacts/${APP}/users/${uid}/paymentReceipts/r1`).get()).get('amount')).toBe(40);
+
+    await run();
+    expect(deletedAuth).toEqual([uid]);
+    expect((await event.get()).exists).toBe(false);
+    expect((await db.doc(`vendors/${uid}`).get()).exists).toBe(false);
+    expect((await db.doc(`artifacts/${APP}/users/${uid}/paymentReceipts/r1`).get()).get('amount')).toBe(40);
+    expect(storageCalls).toBeGreaterThan(1);
+  });
+
+  it('treats an already-deleted Auth user as finished', async () => {
+    const uid = 'auth-already-gone';
+    await db.doc(`artifacts/${APP}/users/${uid}`).set({ email: 'gone@example.com' });
+    const result = await executeAccountDeletion({
+      uid,
+      email: 'gone@example.com',
+      confirm: '刪除',
+      db,
+      deleteAuthUser: async () => {
+        const err = new Error('user not found') as Error & { code?: string };
+        err.code = 'auth/user-not-found';
+        throw err;
+      },
+      deleteStoragePrefix: async () => undefined,
+    });
+    expect(result).toEqual({ ok: true });
+    expect((await db.doc(`artifacts/${APP}/users/${uid}`).get()).exists).toBe(false);
+  });
 });

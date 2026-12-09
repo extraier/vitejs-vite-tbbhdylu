@@ -1,5 +1,12 @@
 import { useState } from 'react';
-import { DELETE_CONFIRM_TEXT, DELETED_ITEMS, KEPT_ITEMS } from '../lib/accountDeletionCopy';
+import {
+  CO_OWNER_BLOCK_MESSAGE,
+  DELETE_CONFIRM_TEXT,
+  DELETED_ITEMS,
+  KEPT_ITEMS,
+  SUPPORT_EMAIL,
+  SUPPORT_REMOVAL_NOTE,
+} from '../lib/accountDeletionCopy';
 import { requestAccountDeletion } from '../lib/deleteAccount';
 
 export function AccountDeletionSection({ onDeleted, requestDeletion = requestAccountDeletion }) {
@@ -31,6 +38,9 @@ export function AccountDeletionSection({ onDeleted, requestDeletion = requestAcc
         <p className="text-sm text-slate-700 leading-relaxed">
           刪除之後唔可以復原。新人、兄弟姊妹同商戶都用同一個按鈕。
         </p>
+        <p className="text-sm text-rose-800 leading-relaxed mt-3" data-testid="co-owner-block-note">
+          {CO_OWNER_BLOCK_MESSAGE}
+        </p>
         <div className="text-xs text-slate-600 mt-3 space-y-1">
           {DELETED_ITEMS.map((item) => <p key={item}>{item}</p>)}
         </div>
@@ -38,6 +48,11 @@ export function AccountDeletionSection({ onDeleted, requestDeletion = requestAcc
         <div className="text-xs text-slate-600 mt-1 space-y-1">
           {KEPT_ITEMS.map((item) => <p key={item}>{item}</p>)}
         </div>
+        <p className="text-xs text-slate-700 mt-2 leading-relaxed">
+          {SUPPORT_REMOVAL_NOTE.split(SUPPORT_EMAIL)[0]}
+          <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
+          {SUPPORT_REMOVAL_NOTE.split(SUPPORT_EMAIL)[1]}
+        </p>
         <a href="/delete-account" className="inline-block text-xs font-bold text-rose-700 mt-3">
           公開說明：savetheday.io/delete-account
         </a>

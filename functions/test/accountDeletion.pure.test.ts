@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CO_OWNER_BLOCK_MESSAGE,
+  coOwnerDocIsActive,
   confirmTextAccepted,
   deletedStoragePrefixes,
   eventDeletionDecision,
   isVendorProjectionPath,
   keptStoragePrefixes,
+  otherCoOwnerUids,
+  ownedAccountHasActiveCoOwner,
   parseUserEventPath,
   retainedPaymentRecord,
   shouldDeleteInquiry,
@@ -78,6 +82,58 @@ describe('account deletion policy', () => {
     expect(parseUserEventPath(path)).toEqual({ ownerUid: 'owner-a', eventId: 'wedding-a' });
     expect(isVendorProjectionPath(path)).toBe(true);
     expect(isVendorProjectionPath('artifacts/savetheday-production/users/owner-a/events/wedding-a/rundown/slot')).toBe(false);
+  });
+
+  it('blocks deletion when an owned event still lists another co-owner', () => {
+    expect(otherCoOwnerUids(['owner-a', 'partner-b'], 'owner-a')).toEqual(['partner-b']);
+    expect(otherCoOwnerUids(['owner-a'], 'owner-a')).toEqual([]);
+    expect(ownedAccountHasActiveCoOwner({
+      ownerUid: 'owner-a',
+      events: [{ coOwners: ['owner-a', 'partner-b'] }],
+      coOwnerDocs: [],
+    })).toBe(true);
+  });
+
+  it('blocks when the coOwners doc is active even if the event array is stale', () => {
+    expect(coOwnerDocIsActive({
+      id: 'partner-b',
+      status: 'active',
+      coOwnerUid: 'partner-b',
+    }, 'owner-a')).toBe(true);
+    expect(ownedAccountHasActiveCoOwner({
+      ownerUid: 'owner-a',
+      events: [{ coOwners: ['owner-a'] }],
+      coOwnerDocs: [{ id: 'partner-b', status: 'active', coOwnerUid: 'partner-b' }],
+    })).toBe(true);
+    expect(CO_OWNER_BLOCK_MESSAGE).toBe(
+      '你嘅婚禮仲有另一半共同管理。請先喺婚禮設定移除對方，或者聯絡我哋轉移婚禮，之後再刪除帳戶。',
+    );
+  });
+
+  it('allows deletion after the partner is revoked and removed from the array', () => {
+    expect(coOwnerDocIsActive({
+      id: 'partner-b',
+      status: 'revoked',
+      coOwnerUid: 'partner-b',
+    }, 'owner-a')).toBe(false);
+    expect(coOwnerDocIsActive({
+      id: 'partner-b',
+      status: 'pending',
+      coOwnerUid: 'partner-b',
+    }, 'owner-a')).toBe(false);
+    expect(ownedAccountHasActiveCoOwner({
+      ownerUid: 'owner-a',
+      events: [{ coOwners: ['owner-a'] }],
+      coOwnerDocs: [{ id: 'partner-b', status: 'revoked', coOwnerUid: 'partner-b' }],
+    })).toBe(false);
+  });
+
+  it('still blocks if the array keeps the partner after the doc was revoked', () => {
+    expect(ownedAccountHasActiveCoOwner({
+      ownerUid: 'owner-a',
+      events: [{ coOwners: ['owner-a', 'partner-b'] }],
+      coOwnerDocs: [{ id: 'partner-b', status: 'revoked', coOwnerUid: 'partner-b' }],
+    })).toBe(true);
   });
 
   it('deletes inquiries this uid sent or received', () => {
