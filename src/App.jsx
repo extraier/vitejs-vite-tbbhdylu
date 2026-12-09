@@ -67,7 +67,10 @@ import {
 import { parseGuestParams } from './lib/guestMode';
 import { GUEST_LINK_ERROR_MESSAGE, guestPortalLinkProblem } from './lib/guestPortalLink';
 import { uploadPhotoToNas } from './lib/uploadToNas';
+import { guestPhotoRejection } from './lib/guestPhotoFile';
+import { resolveGuestPhotoTarget } from './lib/guestPhotoTarget';
 import { recordTaskStatusUpdate } from './lib/taskUpdates';
+import { resolveCheckInEvent, resolveCheckInOwner } from './lib/checkInTarget';
 import { tableLabelForGuest } from './lib/seatingPure';
 import {
   getCachedTables,
@@ -3516,15 +3519,20 @@ export default function App() {
   // was written under the new path); fall back to currentEvent.id
   // for the typical owner-flow case; fall back to guest.qEvent when
   // acting on behalf of a guest-mode viewer.
-  const resolveGuestDocOwner = (row) => {
-    if (row?.isGuestMode && row.qOwner) return row.qOwner;
-    return dataOwnerUid || user?.uid;
-  };
-  const resolveGuestEventId = (row) => {
-    if (row?.eventId) return row.eventId;
-    if (guest.isGuestMode && guest.qEvent) return guest.qEvent;
-    return currentEvent?.id;
-  };
+  const resolveGuestDocOwner = (row) => resolveCheckInOwner({
+    row,
+    userRole,
+    helperOwner: helperActiveAssignment?.ownerUid,
+    dataOwner: dataOwnerUid,
+    signedIn: user?.uid,
+  });
+  const resolveGuestEventId = (row) => resolveCheckInEvent({
+    row,
+    userRole,
+    helperEventId: helperActiveAssignment?.eventId,
+    guestQueryEventId: guest.isGuestMode ? guest.qEvent : null,
+    currentEventId: currentEvent?.id,
+  });
 
   const handleSaveGuest = async (formData) => {
     if (!user || !editingGuest) return;
@@ -3884,13 +3892,27 @@ export default function App() {
       if (e?.target) e.target.value = '';
       return;
     }
-    if (!currentEvent) {
+    const photoTarget = resolveGuestPhotoTarget({
+      isGuestMode: guest.isGuestMode,
+      guestEventId: guest.qEvent || activeGuestPortal.qEvent || activeGuestPortal.eventId,
+      guestOwnerUid: guest.qOwner || activeGuestPortal.qOwner,
+      currentEvent,
+      dataOwnerUid,
+      signedInUid: user?.uid,
+    });
+    if (!photoTarget.eventId) {
       showToast('❌ 上載失敗：尚未載入婚禮資料，請稍後再試');
       if (e?.target) e.target.value = '';
       return;
     }
     if (!user) {
       showToast('❌ 上載失敗：登入狀態已過期，請重新整理頁面');
+      if (e?.target) e.target.value = '';
+      return;
+    }
+    const photoRejection = guestPhotoRejection(file);
+    if (photoRejection) {
+      showToast(`❌ ${photoRejection}`);
       if (e?.target) e.target.value = '';
       return;
     }
@@ -3903,11 +3925,10 @@ export default function App() {
     setIsUploading(true);
     setUploadProgress(0);
 
-    const targetUid = guest.isGuestMode ? guest.qOwner : user.uid;
     try {
       const { url, thumbnailUrl } = await uploadPhotoToNas({
         file,
-        eventId: currentEvent.id,
+        eventId: photoTarget.eventId,
         guestId: activeGuestPortal.guestId,
         // 2026-08-13 — H-01: ownerUid is the event's owner (the
         // couple). The proxy looks up the event doc by (ownerUid,
@@ -3918,7 +3939,7 @@ export default function App() {
         // they arrived with — pass it so the server can verify
         // the guest-side path even if their guestLinks/{auth.uid}
         // doc isn't fully populated yet (rare race).
-        ownerUid: currentEvent._ownerUid || user.uid,
+        ownerUid: photoTarget.ownerUid || user.uid,
         shareToken: guest.qToken || null,
         uploaderName: activeGuestPortal.name,
         // 2026-08-02 — Attach the owner's preferences token so
@@ -3949,8 +3970,8 @@ export default function App() {
       // effectively unused there, but recording it consistently
       // simplifies the rule path. (Owner delete goes through the
       // `isOwnerOrAnyCoOwner` tier, which never reads this field.)
-      await addDoc(collection(db, 'artifacts', appId, 'users', dataOwnerUid, 'events', currentEvent.id, 'photos'), {
-        eventId: currentEvent.id,
+      await addDoc(collection(db, 'artifacts', appId, 'users', photoTarget.ownerUid || dataOwnerUid, 'events', photoTarget.eventId, 'photos'), {
+        eventId: photoTarget.eventId,
         url,
         thumbnailUrl: thumbnailUrl || url,  // fall back to full URL for legacy photos
         uploaderId: activeGuestPortal.guestId,
@@ -5500,7 +5521,6 @@ export default function App() {
                       setHelperAccepting(false);
                     }
                   }}
-                  eventGuests={eventGuests}
                   recentScans={recentScans || []}
                   onCheckIn={handleSimulateReceptionScan}
                   onManualCheckIn={handleSimulateReceptionScan}

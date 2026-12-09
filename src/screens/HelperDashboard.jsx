@@ -32,7 +32,7 @@ import {
   Package,
   MessageCircle,
 } from 'lucide-react';
-import { collection, doc, query, updateDoc, where } from 'firebase/firestore';
+import { collection, doc, limit, orderBy, query, updateDoc, where } from 'firebase/firestore';
 import { db, appId } from '../lib/firebase';
 import { useFirestoreCollection } from '../hooks/useFirestoreCollection';
 import { useToast } from '../hooks/useToast';
@@ -40,7 +40,7 @@ import { TaskActivityTimeline } from '../components/TaskActivityTimeline';
 import { ReceptionScanner } from './ReceptionScanner';
 import { PhotoDrop } from './PhotoDrop';
 import { recordTaskStatusUpdate } from '../lib/taskUpdates';
-import { guestListCollectionName, mergeGuestGifts } from '../lib/guestGifts';
+import { mergeGuestGifts } from '../lib/guestGifts';
 import { requestGuestGiftSplit } from '../lib/splitGuestGifts';
 import { ItemComments } from '../components/ItemComments';
 import { HelperTabBar, helperTabsForPerms } from './HelperTabBar';
@@ -57,7 +57,6 @@ export function HelperDashboard({
   currentUser, // { uid, displayName, email }
   onCheckIn, // ReceptionScanner callback
   onManualCheckIn,
-  eventGuests = [],
   recentScans = [],
   // 2026-08-17 — Manus A8: helper-side deep-link focus. When the
   // couple clicks a Big Day comment bell alert addressed to this
@@ -175,12 +174,17 @@ export function HelperDashboard({
   // filter was a workaround for the owner-scoped layout; with the
   // event in the URL path the filter is no longer needed (and the
   // old collection is now ruled off-limits, so it returned empty).
-  const helperGuestCollection = guestListCollectionName(perms);
+  // Scan-only helpers still need names and tables to resolve a QR.
+  // They read guestDirectory (no gift fields). Gift amounts stay on
+  // /guests, which requires both list permissions.
+  const canReadFullGuestDocs = perms.canViewGuestList === true && perms.canViewGiftAmount === true;
+  const canLoadGuestRows = perms.canViewGuestList === true || perms.canScan === true;
+  const helperGuestCollection = canReadFullGuestDocs ? 'guests' : 'guestDirectory';
   const { data: helperGuestRows = [] } = useFirestoreCollection(
-    ownerUid && perms.canViewGuestList && helperAssignment?.eventId
+    ownerUid && canLoadGuestRows && helperAssignment?.eventId
       ? collection(db, 'artifacts', appId, 'users', ownerUid, 'events', helperAssignment.eventId, helperGuestCollection)
       : null,
-    [ownerUid, perms.canViewGuestList, helperAssignment?.eventId, helperGuestCollection],
+    [ownerUid, canLoadGuestRows, helperAssignment?.eventId, helperGuestCollection],
   );
   const { data: helperGiftDocs = [] } = useFirestoreCollection(
     ownerUid && perms.canViewGiftAmount && helperAssignment?.eventId
@@ -191,6 +195,17 @@ export function HelperDashboard({
   const helperGuests = useMemo(
     () => mergeGuestGifts(helperGuestRows, perms.canViewGiftAmount ? helperGiftDocs : [], perms),
     [helperGuestRows, helperGiftDocs, perms],
+  );
+  const canReadScanLog = perms.canScan === true;
+  const { data: helperScans = [] } = useFirestoreCollection(
+    ownerUid && canReadScanLog && helperAssignment?.eventId
+      ? query(
+          collection(db, 'artifacts', appId, 'users', ownerUid, 'events', helperAssignment.eventId, 'scanLog'),
+          orderBy('scannedAt', 'desc'),
+          limit(50),
+        )
+      : null,
+    [ownerUid, canReadScanLog, helperAssignment?.eventId],
   );
   useEffect(() => {
     if (!ownerUid || !helperAssignment?.eventId || !perms.canViewGuestList) return undefined;
@@ -364,8 +379,8 @@ export function HelperDashboard({
             <ReceptionScanner
               ownerUid={ownerUid}
               eventId={helperAssignment?.eventId || null}
-              eventGuests={eventGuests}
-              recentScans={recentScans}
+              eventGuests={helperGuests}
+              recentScans={canReadScanLog ? helperScans : recentScans}
               onCheckIn={onCheckIn}
               onManualCheckIn={onManualCheckIn}
             />

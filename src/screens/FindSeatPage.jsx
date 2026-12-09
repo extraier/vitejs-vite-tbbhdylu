@@ -7,11 +7,12 @@
 // matches are returned + the matched table pulses on the canvas.
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { doc, getDocs, collection } from 'firebase/firestore';
+import { doc, getDoc, getDocs, collection } from 'firebase/firestore';
 import { db, appId } from '../lib/firebase';
 import {
   validatePublicUrl,
   fetchPublicSnapshot,
+  findSeatReadFailure,
   findSeatRowsPath,
   matchGuestName,
   readRedactedAssignmentsCache,
@@ -45,15 +46,28 @@ function FindSeatPage() {
     }
     let cancelled = false;
     (async () => {
-      const out = await fetchPublicSnapshot({ doc: (p) => doc(db, p) }, token, Date.now(), appId);
-      if (cancelled) return;
-      if (out.ok) {
-        setSnap(out.snap);
-        setStatus('valid');
-      } else if (out.reason === 'not_found' || out.reason === 'expired' || out.reason === 'malformed_token') {
-        setStatus(out.reason);
-      } else {
-        setStatus('error');
+      try {
+        const out = await fetchPublicSnapshot({
+          // Modular DocumentReference has no .get(). The pure helper
+          // still speaks the compat shape, so adapt getDoc here.
+          doc: (p) => ({
+            get: async () => {
+              const snap = await getDoc(doc(db, p));
+              return { exists: snap.exists(), data: () => snap.data() };
+            },
+          }),
+        }, token, Date.now(), appId);
+        if (cancelled) return;
+        if (out.ok) {
+          setSnap(out.snap);
+          setStatus('valid');
+        } else if (out.reason === 'not_found' || out.reason === 'expired' || out.reason === 'malformed_token') {
+          setStatus(out.reason);
+        } else {
+          setStatus('error');
+        }
+      } catch (err) {
+        if (!cancelled) setStatus(findSeatReadFailure(err));
       }
     })();
     return () => { cancelled = true; };
@@ -154,7 +168,13 @@ function FindSeatPage() {
   if (status === 'loading') {
     return <Page><Center>載入緊…</Center></Page>;
   }
-  if (status === 'malformed' || status === 'missing-url' || status === 'missing-token') {
+  if (
+    status === 'malformed'
+    || status === 'malformed-token'
+    || status === 'malformed_token'
+    || status === 'missing-url'
+    || status === 'missing-token'
+  ) {
     return (
       <Page>
         <Center>
@@ -195,7 +215,18 @@ function FindSeatPage() {
     );
   }
 
-  // status === 'valid'
+  // status === 'valid'. A short or garbage token used to fall through
+  // with snap still null and throw on snap.expiresAt.
+  if (!snap) {
+    return (
+      <Page>
+        <Center>
+          <h2>連結無效 🤔</h2>
+          <p>請掃描主人家提供嘅 QR code，或者直接問返主人家攞新連結。</p>
+        </Center>
+      </Page>
+    );
+  }
   const remaining = snap.expiresAt - now;
   const minsLeft = Math.max(0, Math.floor(remaining / 60_000));
   return (

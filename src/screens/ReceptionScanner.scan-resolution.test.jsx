@@ -102,6 +102,20 @@ describe('resolveScan', () => {
     expect(result.detail).toBe('guest-unknown');
   });
 
+  it('shows the tableNumber on an already-attended guest', () => {
+    const result = resolveScan({
+      raw: `https://savetheday.io/?o=${ACTIVE_OWNER}&e=${ACTIVE_EVENT}&g=guest-number`,
+      activeOwnerUid: ACTIVE_OWNER,
+      activeEventId: ACTIVE_EVENT,
+      eventGuests: [
+        ...guests,
+        { id: 'guest-number', guestId: 'guest-number', name: '李小美', tableNumber: '主家1', hasAttended: true },
+      ],
+    });
+    expect(result.kind).toBe('warn');
+    expect(result.detail).toBe('已報到過 · 桌號 主家1');
+  });
+
   it('shows "已報到過" when the guest has already attended', () => {
     const result = resolveScan({
       raw: `https://savetheday.io/?o=${ACTIVE_OWNER}&e=${ACTIVE_EVENT}&g=guest-done`,

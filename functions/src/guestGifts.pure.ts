@@ -9,6 +9,29 @@
 
 export const GIFT_FIELD_KEYS = ['giftAmount', 'hasGifted', 'lastGiftedAt'] as const;
 
+/**
+ * Fields a reception directory doc may keep. Scan helpers can list
+ * guestDirectory, and rules cannot redact. Phone, email, notes,
+ * allergies, and gift amounts stay on /guests until a couple
+ * turns reception allergy visibility on.
+ */
+export const RECEPTION_DIRECTORY_KEYS = [
+  'guestId',
+  'eventId',
+  'name',
+  'tableNumber',
+  'table',
+  'hasAttended',
+  'headCount',
+  'householdId',
+  'isHouseholdParent',
+  'group',
+  'rsvpStatus',
+  'rsvpPartySize',
+  'lastScannedAt',
+  'lastScannedBy',
+] as const;
+
 export type GiftFieldKey = (typeof GIFT_FIELD_KEYS)[number];
 
 export interface GiftRecord {
@@ -31,6 +54,20 @@ export function stripGiftFields(
   if (!data) return out;
   for (const [key, value] of Object.entries(data)) {
     if ((GIFT_FIELD_KEYS as readonly string[]).includes(key)) continue;
+    if (value === undefined) continue;
+    out[key] = value;
+  }
+  return out;
+}
+
+/** Allowlist written to guestDirectory. Drops phone, email, notes, and gifts. */
+export function receptionDirectoryProjection(
+  data: Record<string, unknown> | null | undefined,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (!data) return out;
+  for (const key of RECEPTION_DIRECTORY_KEYS) {
+    const value = data[key];
     if (value === undefined) continue;
     out[key] = value;
   }

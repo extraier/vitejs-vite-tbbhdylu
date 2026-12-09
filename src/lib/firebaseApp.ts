@@ -2,6 +2,7 @@
 // each live in their own module so the public landing page can
 // load Auth without downloading the rest of the SDK.
 import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app';
+import { FIREBASE_EMULATOR_PROJECT_ID, firebaseEmulatorEnabled } from './firebaseEmulator';
 
 const DEFAULT_FIREBASE_CONFIG = {
   apiKey: 'AIzaSyA-HGRqFqNRp3t4xKjXgnjSZoqUoWZmEXs',
@@ -14,16 +15,24 @@ const DEFAULT_FIREBASE_CONFIG = {
 };
 
 function resolveFirebaseConfig() {
+  let config = DEFAULT_FIREBASE_CONFIG;
   try {
     const injected = (globalThis as { __firebase_config?: string }).__firebase_config;
     if (injected) {
       const parsed = JSON.parse(injected);
-      if (parsed && Object.keys(parsed).length > 0) return parsed;
+      if (parsed && Object.keys(parsed).length > 0) config = parsed;
     }
   } catch (err) {
     console.warn('Using default firebase config due to Canvas environment override.', err);
   }
-  return DEFAULT_FIREBASE_CONFIG;
+  if (firebaseEmulatorEnabled()) {
+    return {
+      ...config,
+      projectId: FIREBASE_EMULATOR_PROJECT_ID,
+      authDomain: '127.0.0.1',
+    };
+  }
+  return config;
 }
 
 function resolveAppId(): string {

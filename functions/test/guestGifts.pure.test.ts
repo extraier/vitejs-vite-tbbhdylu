@@ -4,6 +4,7 @@ import {
   hasLegacyGiftFields,
   legacyGiftRecord,
   previousGiftAmount,
+  receptionDirectoryProjection,
   shouldReplaceGiftDoc,
   stripGiftFields,
 } from '../src/guestGifts.pure';
@@ -21,6 +22,37 @@ describe('guest gift field split', () => {
     expect(stripGiftFields(guest)).toEqual({ name: '陳大文', note: 'keep' });
     expect(hasLegacyGiftFields(guest)).toBe(true);
     expect(hasLegacyGiftFields({ name: '陳大文' })).toBe(false);
+  });
+
+  it('gives a scan helper name, table, and attendance only', () => {
+    const projected = receptionDirectoryProjection({
+      guestId: 'G0001',
+      eventId: 'evt',
+      name: '陳小明',
+      tableNumber: '主家1',
+      hasAttended: false,
+      phone: '+85290000001',
+      email: 'guest@wedding.test',
+      notes: '忌口：海鮮',
+      allergies: '海鮮',
+      note: 'call her sister',
+      giftAmount: 800,
+      hasGifted: true,
+      lastGiftedAt: 10,
+    });
+    expect(projected).toEqual({
+      guestId: 'G0001',
+      eventId: 'evt',
+      name: '陳小明',
+      tableNumber: '主家1',
+      hasAttended: false,
+    });
+    expect(projected).not.toHaveProperty('phone');
+    expect(projected).not.toHaveProperty('email');
+    expect(projected).not.toHaveProperty('notes');
+    expect(projected).not.toHaveProperty('allergies');
+    expect(projected).not.toHaveProperty('note');
+    expect(projected).not.toHaveProperty('giftAmount');
   });
 
   it('does not let a legacy zero clobber a confirmed gift record', () => {

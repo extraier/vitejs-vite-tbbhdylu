@@ -1417,12 +1417,13 @@ match /{path=**}/events/{eventId} {
             allow create, update, delete: if false;
           }
 
-          // Sanitized guest projection (no gift fields). Written
-          // only by the Admin SDK. Helpers with canViewGuestList
-          // list this instead of /guests.
+          // Reception projection (name, table, attendance). Written
+          // only by the Admin SDK. Phone, email, and notes stay on
+          // /guests. Scan helpers and guest-list helpers read this.
           match /guestDirectory/{guestDocId} {
             allow get, list: if isOwnerOrAnyCoOwner(ownerUid)
-              || hasHelperPerm(ownerUid, eventId, 'canViewGuestList');
+              || hasHelperPerm(ownerUid, eventId, 'canViewGuestList')
+              || hasHelperPerm(ownerUid, eventId, 'canScan');
             allow create, update, delete: if false;
           }
 
@@ -1477,14 +1478,18 @@ match /{path=**}/events/{eventId} {
                   && resource.data.uploadAuthUid == request.auth.uid);
           }
 
-          // scanLog — immutable. Only helpers with canScan can
-          // create; their helperUid must match auth.uid.
+          // scanLog — immutable. The couple and a canScan helper for
+          // this event can read it. Creates require the writer's uid.
           match /scanLog/{scanId} {
-            allow read: if isOwnerOrAnyCoOwner(ownerUid);
+            allow read: if isOwnerOrAnyCoOwner(ownerUid)
+              || hasHelperPerm(ownerUid, eventId, 'canScan');
             allow create: if isSignedIn()
               && request.resource.data.keys().hasAll(['guestId', 'helperUid', 'scannedAt'])
               && request.resource.data.helperUid == request.auth.uid
-              && hasHelperPerm(ownerUid, eventId, 'canScan');
+              && (
+                isOwnerOrAnyCoOwner(ownerUid)
+                || hasHelperPerm(ownerUid, eventId, 'canScan')
+              );
             allow update, delete: if false;
           }
 
