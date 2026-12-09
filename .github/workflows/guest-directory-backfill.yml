@@ -1,5 +1,6 @@
-# Manual production guestDirectory rewrite and a read-only vendor count.
-# Does not run on push. The confirm input must be the production project id.
+# Production guestDirectory rewrite and a read-only vendor count.
+# A push runs only when the commit message contains one run-directory phrase.
+# workflow_dispatch still requires the confirm input.
 
 name: Guest directory backfill
 
@@ -7,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: count-vendors, dry-run, or apply
+        description: count-vendors, dry-run, apply, or deploy-rules
         required: true
         type: choice
         options:
@@ -19,11 +20,13 @@ on:
         description: Type savetheday-2377a
         required: true
         type: string
+  push:
+    branches: [main]
 
 jobs:
   run:
     name: Production directory job
-    if: github.event.inputs.confirm == 'savetheday-2377a'
+    if: ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.confirm == 'savetheday-2377a') || (github.event_name == 'push' && contains(github.event.head_commit.message, 'run-directory-')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -36,6 +39,25 @@ jobs:
 
       - name: Install dependencies
         run: npm ci --legacy-peer-deps
+
+      - name: Select action
+        id: act
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+          DISPATCH_ACTION: ${{ github.event.inputs.action }}
+        run: |
+          action="${DISPATCH_ACTION:-}"
+          if [ -z "$action" ]; then
+            case "$MESSAGE" in
+              *run-directory-count*) action=count-vendors ;;
+              *run-directory-dry-run*) action=dry-run ;;
+              *run-directory-apply*) action=apply ;;
+              *run-directory-rules*) action=deploy-rules ;;
+              *) echo "::error::No directory action in the commit message."; exit 1 ;;
+            esac
+          fi
+          echo "action=$action" >> "$GITHUB_OUTPUT"
+          echo "Selected $action"
 
       - name: Materialize SA key file
         env:
@@ -51,19 +73,19 @@ jobs:
           echo "GOOGLE_APPLICATION_CREDENTIALS=$SA_PATH" >> "$GITHUB_ENV"
 
       - name: Read-only vendor private-field count
-        if: github.event.inputs.action == 'count-vendors'
+        if: steps.act.outputs.action == 'count-vendors'
         run: node scripts/count-vendor-private-fields.mjs --project savetheday-2377a --read-only
 
       - name: Dry-run guestDirectory rewrite
-        if: github.event.inputs.action == 'dry-run'
+        if: steps.act.outputs.action == 'dry-run'
         run: node scripts/backfill-guest-directory.mjs --project savetheday-2377a --confirm --dry-run
 
       - name: Rewrite guestDirectory docs
-        if: github.event.inputs.action == 'apply'
+        if: steps.act.outputs.action == 'apply'
         run: node scripts/backfill-guest-directory.mjs --project savetheday-2377a --confirm
 
       - name: Deploy Firestore rules only
-        if: github.event.inputs.action == 'deploy-rules'
+        if: steps.act.outputs.action == 'deploy-rules'
         run: |
           npm install -g firebase-tools@latest
           firebase deploy --only firestore:rules --non-interactive --project savetheday-2377a
