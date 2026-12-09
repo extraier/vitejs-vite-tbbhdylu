@@ -2673,5 +2673,14 @@ match /{path=**}/events/{eventId} {
     match /inbound_autoreplies/{id} {
       allow read, write: if false;
     }
+
+    // One-time proof that a vendor can read an invite sent to another
+    // address. The code hash is admin-only. Clients never read it.
+    match /vendorEmailProofs/{uid} {
+      allow read, write: if false;
+    }
+    match /vendorEmailClaimLogs/{id} {
+      allow read, write: if false;
+    }
   }
 }

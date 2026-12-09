@@ -987,7 +987,8 @@ export { confirmRedPacket } from './redPacket';
 export { splitEventGuestGifts, onGuestGiftFieldsWritten } from './guestGifts';
 
 // Wedding-day reception: undo, walk-in, and private find-seat search.
-export { undoCheckIn, addWalkInGuest, findSeat } from './reception';
+export { undoCheckIn, addWalkInGuest, findSeat, setReceptionAllergyVisibility } from './reception';
+export { requestVendorEmailClaim, confirmVendorEmailClaim } from './vendorEmailClaim';
 export { deleteAccount } from './accountDeletion';
 
 // 2026-07-18: helper invite SMTP email (Traditional-Chinese rich HTML).
