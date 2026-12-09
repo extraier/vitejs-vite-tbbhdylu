@@ -16,6 +16,7 @@ on:
           - dry-run
           - apply
           - deploy-rules
+          - find-seat-smoke
       confirm:
         description: Type savetheday-2377a
         required: true
@@ -53,6 +54,7 @@ jobs:
               *run-directory-dry-run*) action=dry-run ;;
               *run-directory-apply*) action=apply ;;
               *run-directory-rules*) action=deploy-rules ;;
+              *run-directory-seat-smoke*) action=find-seat-smoke ;;
               *) echo "::error::No directory action in the commit message."; exit 1 ;;
             esac
           fi
@@ -83,6 +85,10 @@ jobs:
       - name: Rewrite guestDirectory docs
         if: steps.act.outputs.action == 'apply'
         run: node scripts/backfill-guest-directory.mjs --project savetheday-2377a --confirm
+
+      - name: Read-only find-seat smoke
+        if: steps.act.outputs.action == 'find-seat-smoke'
+        run: node scripts/smoke-find-seat-readonly.mjs --project savetheday-2377a --read-only
 
       - name: Deploy Firestore rules only
         if: steps.act.outputs.action == 'deploy-rules'
