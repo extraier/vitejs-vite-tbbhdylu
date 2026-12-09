@@ -16,10 +16,30 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Release signing reads the upload keystore credentials from the
+    // environment only. Nothing secret lives in git or in this file.
+    //   STD_UPLOAD_KEYSTORE        path to the .jks (default ~/keys/savetheday-upload.jks)
+    //   STD_UPLOAD_STORE_PASSWORD  keystore password (from the macOS Keychain)
+    //   STD_UPLOAD_KEY_PASSWORD    key password (same value)
+    //   STD_UPLOAD_KEY_ALIAS       key alias (default upload)
+    signingConfigs {
+        release {
+            def keystorePath = System.getenv('STD_UPLOAD_KEYSTORE') ?: "${System.getProperty('user.home')}/keys/savetheday-upload.jks"
+            def envStorePassword = System.getenv('STD_UPLOAD_STORE_PASSWORD')
+            def envKeyPassword = System.getenv('STD_UPLOAD_KEY_PASSWORD')
+            if (envStorePassword && envKeyPassword && file(keystorePath).exists()) {
+                storeFile file(keystorePath)
+                storePassword envStorePassword
+                keyAlias System.getenv('STD_UPLOAD_KEY_ALIAS') ?: 'upload'
+                keyPassword envKeyPassword
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            signingConfig signingConfigs.release
         }
     }
 }
