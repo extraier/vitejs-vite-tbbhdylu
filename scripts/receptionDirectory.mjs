@@ -18,7 +18,6 @@ export const RECEPTION_DIRECTORY_KEYS = [
   'group',
   'rsvpStatus',
   'rsvpPartySize',
-  'allergies',
   'lastScannedAt',
   'lastScannedBy',
 ];

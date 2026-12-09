@@ -34,6 +34,7 @@ describe('guest gift field split', () => {
       phone: '+85290000001',
       email: 'guest@wedding.test',
       notes: '忌口：海鮮',
+      allergies: '海鮮',
       note: 'call her sister',
       giftAmount: 800,
       hasGifted: true,
@@ -49,6 +50,7 @@ describe('guest gift field split', () => {
     expect(projected).not.toHaveProperty('phone');
     expect(projected).not.toHaveProperty('email');
     expect(projected).not.toHaveProperty('notes');
+    expect(projected).not.toHaveProperty('allergies');
     expect(projected).not.toHaveProperty('note');
     expect(projected).not.toHaveProperty('giftAmount');
   });

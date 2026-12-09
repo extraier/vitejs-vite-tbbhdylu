@@ -11,8 +11,9 @@ export const GIFT_FIELD_KEYS = ['giftAmount', 'hasGifted', 'lastGiftedAt'] as co
 
 /**
  * Fields a reception directory doc may keep. Scan helpers can list
- * guestDirectory, and rules cannot redact. Phone, email, notes, and
- * gift amounts stay on /guests.
+ * guestDirectory, and rules cannot redact. Phone, email, notes,
+ * allergies, and gift amounts stay on /guests until a couple
+ * turns reception allergy visibility on.
  */
 export const RECEPTION_DIRECTORY_KEYS = [
   'guestId',
@@ -27,7 +28,6 @@ export const RECEPTION_DIRECTORY_KEYS = [
   'group',
   'rsvpStatus',
   'rsvpPartySize',
-  'allergies',
   'lastScannedAt',
   'lastScannedBy',
 ] as const;

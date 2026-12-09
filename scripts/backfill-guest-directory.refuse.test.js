@@ -43,11 +43,13 @@ describe('guest directory backfill stays on the emulator', () => {
       phone: '+85290000001',
       email: 'a@b.c',
       notes: 'private',
+      allergies: '海鮮',
     })).toEqual({
       name: '陳小明',
       tableNumber: '主家1',
       hasAttended: true,
     });
+    expect(receptionDirectoryProjection({ allergies: '海鮮', name: '陳小明' })).not.toHaveProperty('allergies');
   });
 
   it('the process exits 2 when the emulator host is unset', () => {
