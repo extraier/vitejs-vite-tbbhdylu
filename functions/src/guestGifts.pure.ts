@@ -62,9 +62,13 @@ export function stripGiftFields(
   return out;
 }
 
-/** Allowlist written to guestDirectory. Drops phone, email, notes, and gifts. */
+/**
+ * Allowlist written to guestDirectory. Drops phone, email, notes, and gifts.
+ * Allergies stay off unless this event's couple turned the reception setting on.
+ */
 export function receptionDirectoryProjection(
   data: Record<string, unknown> | null | undefined,
+  options?: { includeAllergies?: boolean },
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   if (!data) return out;
@@ -72,6 +76,9 @@ export function receptionDirectoryProjection(
     const value = data[key];
     if (value === undefined) continue;
     out[key] = value;
+  }
+  if (options?.includeAllergies && data.allergies !== undefined) {
+    out.allergies = data.allergies;
   }
   return out;
 }
