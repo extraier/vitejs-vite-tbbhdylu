@@ -985,6 +985,9 @@ export { confirmRedPacket } from './redPacket';
 // keeps guestDirectory in sync and strips gift fields on write.
 export { splitEventGuestGifts, onGuestGiftFieldsWritten } from './guestGifts';
 
+// Wedding-day reception: undo, walk-in, and private find-seat search.
+export { undoCheckIn, addWalkInGuest, findSeat } from './reception';
+
 // 2026-07-18: helper invite SMTP email (Traditional-Chinese rich HTML).
 // The callable lives in ./helpersMail.ts — re-exported here so
 // `firebase deploy --only functions` picks it up automatically. The

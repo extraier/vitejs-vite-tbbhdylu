@@ -408,6 +408,7 @@ describe.skipIf(skipEmulator)('firestore.rules — 13-bug audit regressions', ()
         doc(db, 'artifacts/savetheday-production/users', ownerB, 'events', 'EB', 'scanLog', 's-1'),
         {
           guestId: 'g-1',
+          guestDocId: 's-1',
           helperUid,
           eventId: 'EB',
           scannedAt: 1,
@@ -427,6 +428,7 @@ describe.skipIf(skipEmulator)('firestore.rules — 13-bug audit regressions', ()
         doc(db, 'artifacts/savetheday-production/users', ownerUid, 'events', 'EA', 'scanLog', 's-1'),
         {
           guestId: 'g-1',
+          guestDocId: 's-1',
           helperUid,
           eventId: 'EA',
           scannedAt: 1,
@@ -446,6 +448,7 @@ describe.skipIf(skipEmulator)('firestore.rules — 13-bug audit regressions', ()
         doc(db, 'artifacts/savetheday-production/users', ownerUid, 'events', 'EA', 'scanLog', 's-1'),
         {
           guestId: 'g-1',
+          guestDocId: 's-1',
           helperUid,
           eventId: 'EA',
           scannedAt: 1,
@@ -1647,14 +1650,15 @@ describe.skipIf(skipEmulator)('firestore.rules — 2026-12-07 authz review', () 
     await assertFails(getDocs(query(collection(anon, APP, 'publicSeating'), where('expiresAt', '>', Date.now()))));
   });
 
-  it('lets the publisher write and the public read Find-Seat rows', async () => {
+  it('lets the publisher write Find-Seat rows and keeps the name list private', async () => {
     const future = Date.now() + 86_400_000;
     const ownerDb = await asUser(owner);
     await assertSucceeds(setDoc(doc(ownerDb!, APP, 'seatingPublishers', 'tok2'), { ownerUid: owner, eventId: 'E1', expiresAt: future }));
     await assertSucceeds(setDoc(doc(ownerDb!, APP, 'findSeatAssignments', 'tok2'), { expiresAt: future }));
     await assertSucceeds(setDoc(doc(ownerDb!, APP, 'findSeatAssignments', 'tok2', 'rows', 'g1'), { name: '陳大文', tableId: 't1', tableLabel: '1' }));
     const anon = env.unauthenticatedContext().firestore();
-    await assertSucceeds(getDocs(collection(anon, APP, 'findSeatAssignments', 'tok2', 'rows')));
+    await assertFails(getDocs(collection(anon, APP, 'findSeatAssignments', 'tok2', 'rows')));
+    await assertFails(getDoc(doc(anon, APP, 'findSeatAssignments', 'tok2', 'rows', 'g1')));
     const other = await asUser('someone-else');
     await assertFails(setDoc(doc(other!, APP, 'findSeatAssignments', 'tok2', 'rows', 'g2'), { name: 'x', tableId: 't1', tableLabel: '1' }));
   });

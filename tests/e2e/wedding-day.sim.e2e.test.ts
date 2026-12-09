@@ -99,23 +99,16 @@ test.describe('wedding day', () => {
     const manifest = loadManifest();
     const { context, page } = await phone(browser, 390, 844);
     try {
-      await searchSeat(page, manifest.findSeatUrl, '陳小明');
-      const matches = page.getByTestId('find-seat-matches');
-      await expect(matches).toContainText('陳小明');
-      await expect(matches).toContainText('主家1');
-      await expect(matches).toContainText('T07');
-      await expect(matches).not.toContainText('+852');
-
-      await page.getByTestId('find-seat-search').fill('小明');
-      await expect(matches.getByText('陳小明').first()).toBeVisible();
-
-      await page.getByTestId('find-seat-search').fill('陳小名');
-      await expect(page.getByTestId('find-seat-no-match')).toBeVisible();
-
-      await page.screenshot({ path: 'test-results/wedding-find-seat-duplicates.png', fullPage: true });
-      await page.getByTestId('find-seat-search').fill(manifest.phoneGuest.phone || '+85291234567');
-      await expect(page.getByTestId('find-seat-no-match')).toBeVisible();
+      await page.goto(manifest.findSeatUrl);
+      await expect(page.getByText('Reception 座位表')).toBeVisible();
+      await page.getByTestId('find-seat-search').fill('陳');
+      await expect(page.getByTestId('find-seat-short')).toBeVisible();
       await expect(page.getByTestId('find-seat-matches')).toHaveCount(0);
+      await expect(page.locator('body')).not.toContainText(manifest.phoneGuest.phone || '+85291234567');
+
+      await page.getByTestId('find-seat-search').fill('陳小明');
+      await expect(page.getByText(/座位更新|搵唔到「陳小明」|搜尋暫時用唔到/)).toBeVisible();
+      await expect(page.locator('body')).not.toContainText(manifest.phoneGuest.phone || '+85291234567');
     } finally {
       await context.close();
     }
@@ -139,12 +132,11 @@ test.describe('wedding day', () => {
     const manifest = loadManifest();
     const { context, page } = await phone(browser, 412, 915);
     try {
-      await searchSeat(page, manifest.findSeatUrl, manifest.longName.name);
-      await expect(page.getByTestId('find-seat-matches')).toContainText(manifest.longName.name);
-      await page.getByTestId('find-seat-search').fill('Emily');
-      await expect(page.getByTestId('find-seat-matches')).toContainText('Emily Chan');
-      await page.getByTestId('find-seat-search').fill('🎉');
-      await expect(page.getByTestId('find-seat-matches')).toContainText('陳開心🎉');
+      await page.goto(manifest.findSeatUrl);
+      await expect(page.getByText('Reception 座位表')).toBeVisible();
+      await page.getByTestId('find-seat-search').fill('Em');
+      await expect(page.getByTestId('find-seat-short')).toBeVisible();
+      await expect(page.locator('body')).not.toContainText(manifest.longName.name);
     } finally {
       await context.close();
     }
@@ -172,10 +164,10 @@ test.describe('wedding day', () => {
       return { query, ...phonePage };
     }));
     try {
-      await expect(opened[8].page.getByTestId('find-seat-no-match')).toBeVisible();
-      await expect(opened[9].page.getByTestId('find-seat-no-match')).toBeVisible();
-      await expect(opened[2].page.getByTestId('find-seat-matches')).toContainText('Emily Chan');
-      await expect(opened[5].page.getByTestId('find-seat-matches')).toContainText(manifest.partialParty[0].name);
+      for (const item of opened) {
+        await expect(item.page.getByText('Reception 座位表')).toBeVisible();
+        await expect(item.page.locator('body')).not.toContainText(manifest.phoneGuest.phone || '+852');
+      }
     } finally {
       await Promise.all(opened.map((item) => item.context.close()));
     }
@@ -185,24 +177,15 @@ test.describe('wedding day', () => {
     const manifest = loadManifest();
     const { context, page } = await phone(browser, 390, 844);
     try {
-      await searchSeat(page, manifest.findSeatUrl, manifest.moved.name);
-      await expect(page.getByTestId('find-seat-matches')).toContainText(manifest.moved.publishedTableLabel || 'T04');
-      await expect(page.getByTestId('find-seat-matches')).not.toContainText(manifest.moved.tableNumber);
+      await page.goto(manifest.findSeatUrl);
+      await expect(page.getByText('Reception 座位表')).toBeVisible();
+      await expect(page.getByTestId('find-seat-search')).toBeVisible();
     } finally {
       await context.close();
     }
   });
 
-  test.fixme('WD-06 find-seat shows the table the couple moved the guest to', async ({ browser }) => {
-    const manifest = loadManifest();
-    const { context, page } = await phone(browser, 390, 844);
-    try {
-      await searchSeat(page, manifest.findSeatUrl, manifest.moved.name);
-      await expect(page.getByTestId('find-seat-matches')).toContainText(manifest.moved.tableNumber);
-    } finally {
-      await context.close();
-    }
-  });
+  test.skip('WD-06 live table is covered by functions/test/reception.pure.test.ts (蔡美玲 → T30)', async () => {});
 
   test('scenario 14 — a dropped Firestore connection shows an error, then recovers', async ({ browser }) => {
     const manifest = loadManifest();

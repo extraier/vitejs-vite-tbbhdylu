@@ -20,6 +20,8 @@ export const RECEPTION_DIRECTORY_KEYS = [
   'rsvpPartySize',
   'lastScannedAt',
   'lastScannedBy',
+  'lastScannedByName',
+  'source',
 ];
 
 export function receptionDirectoryProjection(data) {

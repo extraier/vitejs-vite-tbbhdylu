@@ -12,6 +12,9 @@ import { captureVendorInvite, pendingInviteRecord } from './lib/vendorInviteLink
 import { landingShellDecision, readPartnerTokenStashed } from './lib/landingShell';
 
 const FullApp = lazy(() => import('./App'));
+const WeddingPreview = import.meta.env.DEV
+  ? lazy(() => import('./screens/WeddingPreview').then((m) => ({ default: m.WeddingPreview })))
+  : null;
 const VendorSignupCard = lazy(() =>
   import('./components/VendorSignupCard').then((m) => ({ default: m.VendorSignupCard })),
 );
@@ -110,6 +113,14 @@ export function Boot() {
     partnerTokenStashed: readPartnerTokenStashed(),
     signingUpAs,
   });
+
+  if (WeddingPreview && new URLSearchParams(loc.search).has('wedding-preview')) {
+    return (
+      <Suspense fallback={<Connecting />}>
+        <WeddingPreview />
+      </Suspense>
+    );
+  }
 
   if (decision.kind === 'legal') {
     return <LegalNotice page={decision.page} />;

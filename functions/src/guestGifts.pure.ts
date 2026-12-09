@@ -30,6 +30,8 @@ export const RECEPTION_DIRECTORY_KEYS = [
   'rsvpPartySize',
   'lastScannedAt',
   'lastScannedBy',
+  'lastScannedByName',
+  'source',
 ] as const;
 
 export type GiftFieldKey = (typeof GIFT_FIELD_KEYS)[number];
