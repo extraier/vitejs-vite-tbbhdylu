@@ -138,9 +138,11 @@ export const onGuestGiftFieldsWritten = onDocumentWritten(
       return;
     }
     const data = after.data() || {};
+    const eventSnap = await after.ref.parent.parent?.get();
+    const includeAllergies = eventSnap?.get('receptionCanSeeAllergies') === true;
     const legacy = legacyGiftRecord(data);
     const writes: Promise<unknown>[] = [
-      dirRef.set(receptionDirectoryProjection(data)),
+      dirRef.set(receptionDirectoryProjection(data, { includeAllergies })),
     ];
     if (legacy) {
       const giftRef = giftDoc(appId, ownerUid, eventId, guestId);

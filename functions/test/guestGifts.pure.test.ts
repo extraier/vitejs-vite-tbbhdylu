@@ -51,6 +51,10 @@ describe('guest gift field split', () => {
     expect(projected).not.toHaveProperty('email');
     expect(projected).not.toHaveProperty('notes');
     expect(projected).not.toHaveProperty('allergies');
+    expect(receptionDirectoryProjection({
+      name: '陳小明',
+      allergies: '海鮮',
+    }, { includeAllergies: true })).toMatchObject({ name: '陳小明', allergies: '海鮮' });
     expect(projected).not.toHaveProperty('note');
     expect(projected).not.toHaveProperty('giftAmount');
   });

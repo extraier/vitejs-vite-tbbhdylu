@@ -37,6 +37,7 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { getVendorCategoryLabel } from '../lib/config';
+import { VendorClaimOtherEmail } from '../components/VendorClaimOtherEmail';
 
 // Projection startTime is millis (vendorProjectionPure). Older
 // fixtures still pass "15:30". Sorting used to call localeCompare
@@ -576,6 +577,7 @@ export function VendorDashboard({
           render exception produces the same retryable warning
           button. Default null = no bar (admin preview + tests). */}
       {topBar}
+      <VendorClaimOtherEmail />
       {/* 2026-07-15 — when an admin clicks the 商戶 pill to preview the
           vendor UI but they themselves don't have a vendor profile, the
           dashboard would otherwise look broken (warning banner + empty
