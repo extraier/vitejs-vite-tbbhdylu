@@ -33,6 +33,9 @@ export function landingShellDecision({
   partnerTokenStashed = false,
   signingUpAs = null,
 } = {}) {
+  const path = String(pathname || '').split('?')[0].replace(/\/+$/, '') || '/';
+  if (path === '/delete-account') return { kind: 'delete-account' };
+
   const legal = legalNoticeKey(pathname);
   if (legal) return { kind: 'legal', page: legal };
 

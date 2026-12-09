@@ -40,6 +40,13 @@ describe('landingShellDecision', () => {
     ).toBe('login');
   });
 
+  it('serves the public delete-account page without the app', () => {
+    expect(landingShellDecision({ pathname: '/delete-account' })).toEqual({
+      kind: 'delete-account',
+    });
+    expect(landingShellDecision({ pathname: '/delete-account/' }).kind).toBe('delete-account');
+  });
+
   it('serves legal paths without the app', () => {
     expect(landingShellDecision({ pathname: '/privacy' })).toEqual({
       kind: 'legal',

@@ -27,6 +27,7 @@ import { EventDateEditor } from '../EventDateEditor';
 // guestExperience/public projection. Pairs with the publishGuestExperience
 // Cloud Function deployed in P2a.
 import { GuestExperiencePublisher } from '../GuestExperiencePublisher';
+import { ReceptionAllergySetting } from '../ReceptionAllergySetting';
 
 export function EventSettingsModal({
   open,
@@ -83,6 +84,12 @@ export function EventSettingsModal({
             legacy events see the canonical event doc (P2b fallback).
             Once published, the projection takes over and the privacy
             boundary holds (no guest list, no PII, no admin fields). */}
+        <ReceptionAllergySetting
+          currentUser={currentUser}
+          currentEvent={currentEvent}
+          onToast={onToast}
+        />
+
         <section className="mb-6">
           <GuestExperiencePublisher
             currentUser={currentUser}

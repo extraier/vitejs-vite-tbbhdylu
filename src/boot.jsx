@@ -8,6 +8,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { useAuth } from './hooks/useAuth';
 import { LoginScreen } from './screens/LoginScreen';
 import { LegalNotice } from './screens/LegalNotice';
+import { DeleteAccountPage } from './screens/DeleteAccountPage';
 import { captureVendorInvite, pendingInviteRecord } from './lib/vendorInviteLink';
 import { landingShellDecision, readPartnerTokenStashed } from './lib/landingShell';
 
@@ -120,6 +121,10 @@ export function Boot() {
         <WeddingPreview />
       </Suspense>
     );
+  }
+
+  if (decision.kind === 'delete-account') {
+    return <DeleteAccountPage />;
   }
 
   if (decision.kind === 'legal') {

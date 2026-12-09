@@ -149,7 +149,8 @@ export const addWalkInGuest = onCall({ cors: true, region: REGION }, async (req)
   };
   const batch = db.batch();
   batch.set(guest, data);
-  batch.set(eventRef(ownerUid, eventId).collection('guestDirectory').doc(guest.id), receptionDirectoryProjection(data));
+  const includeAllergies = (await eventRef(ownerUid, eventId).get()).get('receptionCanSeeAllergies') === true;
+  batch.set(eventRef(ownerUid, eventId).collection('guestDirectory').doc(guest.id), receptionDirectoryProjection(data, { includeAllergies }));
   batch.set(eventRef(ownerUid, eventId).collection('scanLog').doc(guest.id), {
     guestId: guestCode,
     guestDocId: guest.id,
@@ -233,4 +234,37 @@ export const findSeat = onCall({ cors: true, region: REGION }, async (req) => {
     query,
   );
   return { ok: true, matches: result.matches, updatedAt: result.updatedAt };
+});
+
+/** Couple setting: reception may see guest allergies. Default off. Rewrites this event's directory. */
+export const setReceptionAllergyVisibility = onCall({ cors: true, region: REGION }, async (req) => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
+  const ownerUid = String(req.data?.ownerUid || '').trim();
+  const eventId = String(req.data?.eventId || '').trim();
+  if (!ownerUid || !eventId) throw new HttpsError('invalid-argument', 'ownerUid and eventId required.');
+  if (typeof req.data?.enabled !== 'boolean') throw new HttpsError('invalid-argument', 'enabled must be boolean.');
+  const role = await callerRole(req.auth.uid, ownerUid, eventId);
+  if (role !== 'owner') throw new HttpsError('permission-denied', 'Only the couple can change this.');
+  const enabled = req.data.enabled === true;
+  const root = eventRef(ownerUid, eventId);
+  await root.set({ receptionCanSeeAllergies: enabled, receptionAllergySettingAt: Date.now() }, { merge: true });
+  const guests = await root.collection('guests').get();
+  let batch = db.batch();
+  let ops = 0;
+  let rewritten = 0;
+  for (const guest of guests.docs) {
+    batch.set(
+      root.collection('guestDirectory').doc(guest.id),
+      receptionDirectoryProjection(guest.data() || {}, { includeAllergies: enabled }),
+    );
+    ops += 1;
+    rewritten += 1;
+    if (ops >= 400) {
+      await batch.commit();
+      batch = db.batch();
+      ops = 0;
+    }
+  }
+  if (ops) await batch.commit();
+  return { ok: true, enabled, rewritten };
 });
