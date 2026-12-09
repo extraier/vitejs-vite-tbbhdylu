@@ -342,6 +342,12 @@ export function useAuth() {
   }, [allowAnonymous]);
 
   const loginWithGoogle = async () => {
+    const { isAndroidApp } = await import('../lib/nativeShell');
+    if (isAndroidApp()) {
+      const { signInWithGoogleNative } = await import('../lib/nativeAuth');
+      await signInWithGoogleNative();
+      return;
+    }
     const provider = new GoogleAuthProvider();
     await signInWithPopup(auth, provider);
   };

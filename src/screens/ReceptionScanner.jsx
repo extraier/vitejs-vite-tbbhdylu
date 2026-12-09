@@ -165,6 +165,11 @@ export function ReceptionScanner({
       setScannerState('starting');
       setScannerError(null);
       try {
+        const { isAndroidApp, ANDROID_CAMERA_RATIONALE } = await import('../lib/nativeShell');
+        if (isAndroidApp() && !sessionStorage.getItem('stdCameraRationale')) {
+          window.alert(ANDROID_CAMERA_RATIONALE);
+          sessionStorage.setItem('stdCameraRationale', '1');
+        }
         const hasCamera = await QrScanner.hasCamera();
         if (!hasCamera) {
           if (!cancelled) {

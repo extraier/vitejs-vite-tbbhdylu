@@ -1,0 +1,13 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "io.savetheday.app",
+      "sha256_cert_fingerprints": [
+        "CA:F0:DE:8E:AF:C0:4B:D1:E7:C0:0D:CE:F8:53:E4:57:86:81:DF:0A:7C:3B:A4:AE:70:9D:57:33:5E:58:74:7A",
+        "2B:D4:E6:F2:7D:6C:C4:C9:1C:B1:93:3A:C3:9C:61:1B:90:C7:6E:A5:22:82:CB:37:68:6E:75:0C:FC:C8:8F:54"
+      ]
+    }
+  }
+]
