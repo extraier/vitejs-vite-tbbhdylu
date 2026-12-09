@@ -180,7 +180,7 @@ jobs:
   deploy-functions:
     name: Deploy Cloud Functions
     needs: [app, rules]
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && !contains(github.event.head_commit.message, 'skip-functions-deploy')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

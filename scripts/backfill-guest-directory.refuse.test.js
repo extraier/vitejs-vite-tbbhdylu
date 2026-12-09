@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 import {
   backfillRefusalReason,
   directoryPathForGuest,
+  directoryPrivateFields,
   isEventGuestPath,
+  parseBackfillArgs,
 } from './backfill-guest-directory.mjs';
 import { receptionDirectoryProjection } from './receptionDirectory.mjs';
 
@@ -27,6 +29,27 @@ describe('guest directory backfill stays on the emulator', () => {
     expect(backfillRefusalReason({
       FIRESTORE_EMULATOR_HOST: '127.0.0.1:8080',
     })).toBeNull();
+  });
+
+  it('allows production only with --project savetheday-2377a --confirm and no emulator host', () => {
+    const args = parseBackfillArgs(['--project', 'savetheday-2377a', '--confirm', '--dry-run']);
+    expect(args).toEqual({ project: 'savetheday-2377a', confirm: true, dryRun: true });
+    expect(backfillRefusalReason({}, args)).toBeNull();
+    expect(backfillRefusalReason({
+      FIRESTORE_EMULATOR_HOST: '127.0.0.1:8080',
+    }, args)).toMatch(/FIRESTORE_EMULATOR_HOST/);
+    expect(backfillRefusalReason({}, { project: 'savetheday-2377a', confirm: false })).toMatch(/--confirm/);
+  });
+
+  it('counts phone, email, notes, and allergies on a directory doc', () => {
+    expect(directoryPrivateFields({
+      name: '陳小明',
+      phone: '+85290000001',
+      email: 'a@b.c',
+      notes: 'private',
+      allergies: '海鮮',
+    })).toEqual(['phone', 'email', 'notes', 'allergies']);
+    expect(directoryPrivateFields({ name: '陳小明', phone: '  ', allergies: [] })).toEqual([]);
   });
 
   it('rewrites an event guest path and drops phone, email, and notes', () => {
