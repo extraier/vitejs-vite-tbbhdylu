@@ -12,13 +12,14 @@ import {
   CLAIM_CODE_TTL_MS,
   CLAIM_PUBLIC_REPLY,
   CLAIM_REQUEST_WINDOW_MS,
-  claimConfirmReason,
+  applyClaimAttempt,
   claimEmailLooksValid,
   claimRequestAllowed,
   hashClaimCode,
   newClaimCode,
   normalizeClaimEmail,
   publicClaimFailure,
+  shouldSkipInviteLink,
 } from './vendorEmailClaim.pure';
 
 const db = getFirestore();
@@ -52,6 +53,7 @@ export const requestVendorEmailClaim = onCall(
       email,
       codeHash: hashClaimCode(code),
       expiresAt: now + CLAIM_CODE_TTL_MS,
+      attempts: 0,
       requestStamps: [...recent, now].slice(-8),
       updatedAt: now,
     });
@@ -84,16 +86,26 @@ export const confirmVendorEmailClaim = onCall(
     const code = String(req.data?.code || '').trim();
     const uid = req.auth.uid;
     const proofRef = db.collection('vendorEmailProofs').doc(uid);
-    const snap = await proofRef.get();
-    const data = snap.data() || {};
-    const reason = claimConfirmReason(snap.exists ? {
-      uid: String(data.uid || ''),
-      email: String(data.email || ''),
-      codeHash: String(data.codeHash || ''),
-      expiresAt: Number(data.expiresAt || 0),
-    } : null, { uid, email, code, now: Date.now() });
-    if (reason !== 'ok') {
-      throw new HttpsError('permission-denied', publicClaimFailure(reason));
+    const now = Date.now();
+    const outcome = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(proofRef);
+      const data = snap.data() || {};
+      const step = applyClaimAttempt(snap.exists ? {
+        uid: String(data.uid || ''),
+        email: String(data.email || ''),
+        codeHash: String(data.codeHash || ''),
+        expiresAt: Number(data.expiresAt || 0),
+        attempts: Number(data.attempts || 0),
+      } : null, { uid, email, code, now });
+      if (step.deleteProof && snap.exists) {
+        tx.delete(proofRef);
+      } else if (step.reason === 'wrong' && snap.exists) {
+        tx.update(proofRef, { attempts: step.attempts, updatedAt: now });
+      }
+      return step;
+    });
+    if (outcome.reason !== 'ok') {
+      throw new HttpsError('permission-denied', publicClaimFailure(outcome.reason));
     }
 
     const [invites, contacts] = await Promise.all([
@@ -111,6 +123,10 @@ export const confirmVendorEmailClaim = onCall(
       ops = 0;
     };
     for (const invite of invites.docs) {
+      if (shouldSkipInviteLink({
+        linkedUid: invite.get('linkedUid'),
+        signupStatus: invite.get('signupStatus'),
+      }, uid)) continue;
       batch.set(invite.ref, {
         linkedUid: uid,
         linkedAt: FieldValue.serverTimestamp(),
