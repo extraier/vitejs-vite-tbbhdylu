@@ -30,6 +30,7 @@ import { ChevronLeft, Crown, Copy, Check, LogOut, User as UserIcon, AlertCircle,
 import { useAuth } from '../hooks/useAuth';
 import { useUserProfile } from '../hooks/useUserProfile';
 import { ReferralKpi } from '../components/ReferralKpi';
+import { AccountDeletionSection } from '../components/AccountDeletionSection';
 // 2026-08-01 (pivot) — OwnerNamesEditor block removed. Editing
 // the couple's display names has moved to the per-event
 // EventSettingsModal (accessible from the lobby card's ⋯ menu).
@@ -375,6 +376,8 @@ export function MyProfile({ currentUser, onBack, onUpgrade, onChangePassword, sh
           </button>
         </div>
       </section>
+
+      <AccountDeletionSection onDeleted={() => logout()} />
 
       {/* Logout */}
       <section className="border-t border-slate-200 pt-4">

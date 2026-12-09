@@ -252,7 +252,7 @@ jobs:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ steps.sa.outputs.sa_path }}
         run: |
           firebase deploy \
-            --only firestore:rules,functions \
+            --only firestore:rules,firestore:indexes,functions \
             --non-interactive \
             --project savetheday-2377a
 
