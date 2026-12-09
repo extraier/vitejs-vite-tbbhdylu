@@ -127,8 +127,8 @@ export async function executeAccountDeletion(args: {
       coOwners: event.get('coOwners'),
     }, uid);
     if (decision !== 'remove-co-owner') continue;
-    await updateIfPresent(event.ref, { coOwners: FieldValue.arrayRemove(uid) });
     await db.doc(`artifacts/${APP_ID}/users/${parsed.ownerUid}/coOwners/${uid}`).delete();
+    await updateIfPresent(event.ref, { coOwners: FieldValue.arrayRemove(uid) });
   }
 
   const helperDocs = await db.collectionGroup('helpers').where('helperUid', '==', uid).get();
@@ -213,13 +213,12 @@ export async function executeAccountDeletion(args: {
     const parsed = parseUserEventPath(doc.ref.path);
     if (!parsed || parsed.ownerUid === uid) continue;
     touchedEvents.add(`${parsed.ownerUid}/${parsed.eventId}`);
-    await doc.ref.delete();
   }
   for (const key of touchedEvents) {
     const [ownerUid, eventId] = key.split('/');
     const eventRef = db.collection('artifacts').doc(APP_ID).collection('users').doc(ownerUid).collection('events').doc(eventId);
-    await deleteTree(db, eventRef.collection('vendorViews').doc(uid));
     await eventRef.collection('vendorAccess').doc(uid).delete();
+    await deleteTree(db, eventRef.collection('vendorViews').doc(uid));
   }
 
   await db.doc(`vendorEmailProofs/${uid}`).delete();

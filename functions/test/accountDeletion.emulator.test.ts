@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { executeAccountDeletion } from '../src/accountDeletion';
+import { CO_OWNER_BLOCK_MESSAGE } from '../src/accountDeletion.pure';
 
 const RUN = Boolean(process.env.FIRESTORE_EMULATOR_HOST);
 const PROJECT = 'demo-savetheday-wedding';
@@ -162,7 +163,10 @@ describe.skipIf(!RUN)('deleteAccount on the Firestore emulator', () => {
       deleteStoragePrefix: async (prefix) => { prefixes.push(prefix); },
     });
 
-    await expect(attempt()).rejects.toThrow('你嘅婚禮仲有另一半共同管理');
+    await expect(attempt()).rejects.toMatchObject({
+      code: 'failed-precondition',
+      message: CO_OWNER_BLOCK_MESSAGE,
+    });
     expect(deletedAuth).toEqual([]);
     expect(prefixes).toEqual([]);
     expect((await event.get()).exists).toBe(true);
@@ -211,7 +215,10 @@ describe.skipIf(!RUN)('deleteAccount on the Firestore emulator', () => {
       db,
       deleteAuthUser: async (id) => { deletedAuth.push(id); },
       deleteStoragePrefix: async () => undefined,
-    })).rejects.toThrow('另一半共同管理');
+    })).rejects.toMatchObject({
+      code: 'failed-precondition',
+      message: CO_OWNER_BLOCK_MESSAGE,
+    });
     expect(deletedAuth).toEqual([]);
     expect((await event.collection('guests').doc('g1').get()).exists).toBe(true);
   });
