@@ -46,6 +46,9 @@ interface QueueItem {
   amount?: number;
   paymentMethod?: string;
   receiptUrl?: string;
+  expectedAmount?: number;
+  reference?: string;
+  eventId?: string | null;
   createdAt: number;
   status: string;
   rejectionReason?: string;
@@ -109,7 +112,16 @@ export function AdminQueue({ user, isAdmin, onBack }: AdminQueueProps) {
           friendUid: data.friendUid,
           amount: data.amount,
           paymentMethod: data.paymentMethod,
-          receiptUrl: data.receiptUrl,
+          // 2026-12-11 — submitPaymentReceipt stores the screenshot
+          // as `screenshotUrl`; this used to read `receiptUrl` only,
+          // so admins approved payments without seeing the proof.
+          // Keep `receiptUrl` as a fallback for any older doc.
+          receiptUrl: filter === 'paymentReceipts'
+            ? (data.screenshotUrl || data.receiptUrl)
+            : data.receiptUrl,
+          expectedAmount: typeof data.expectedAmount === 'number' ? data.expectedAmount : undefined,
+          reference: typeof data.reference === 'string' ? data.reference : undefined,
+          eventId: typeof data.eventId === 'string' ? data.eventId : null,
           createdAt: tsToMs(data.createdAt),
           status: data.status,
           rejectionReason: data.rejectionReason,
@@ -307,6 +319,16 @@ export function AdminQueue({ user, isAdmin, onBack }: AdminQueueProps) {
                   {item.type === 'paymentReceipts' && (
                     <div>
                       💰 {item.paymentMethod} · HK${item.amount}
+                      {item.expectedAmount !== undefined && item.expectedAmount !== item.amount && (
+                        <span className="ml-1 text-rose-600 font-bold">（應付 HK${item.expectedAmount}）</span>
+                      )}
+                      {item.reference && (
+                        <div className="text-xs text-slate-600 mt-1">參考編號：{item.reference}</div>
+                      )}
+                      <div className="text-xs text-slate-500 mt-1">婚禮活動：{item.eventId || '（未指定）'}</div>
+                      {!item.receiptUrl && (
+                        <div className="text-xs text-rose-600 mt-1">⚠️ 冇付款截圖，請勿批准</div>
+                      )}
                       {item.receiptUrl && (
                         <a
                           href={item.receiptUrl}

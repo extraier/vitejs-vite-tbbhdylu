@@ -31,6 +31,8 @@ import { useAuth } from '../hooks/useAuth';
 import { useUserProfile } from '../hooks/useUserProfile';
 import { ReferralKpi } from '../components/ReferralKpi';
 import { AccountDeletionSection } from '../components/AccountDeletionSection';
+import { isAndroidApp } from '../lib/nativeShell';
+// 2026-12-11 — Google Play: no upgrade / payment prompts inside the Android app.
 // 2026-08-01 (pivot) — OwnerNamesEditor block removed. Editing
 // the couple's display names has moved to the per-event
 // EventSettingsModal (accessible from the lobby card's ⋯ menu).
@@ -448,6 +450,8 @@ function FreeCard({ createdAt, onUpgrade }) {
           ? `${formatDate(createdAt)} 註冊`
           : '歡迎使用 Save The Day'}
       </p>
+      {!isAndroidApp() && (
+      <>
       <p className="text-sm text-slate-600 mb-3">
         想要所有功能 + 永久 Premium 徽章？
       </p>
@@ -462,6 +466,8 @@ function FreeCard({ createdAt, onUpgrade }) {
       <p className="text-[10px] text-slate-400 mt-2 text-center">
         一次性付款 · 永久有效
       </p>
+      </>
+      )}
     </div>
   );
 }

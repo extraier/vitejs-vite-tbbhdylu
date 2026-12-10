@@ -1,7 +1,21 @@
 import { Crown, X } from 'lucide-react';
+import { isAndroidApp } from '../../lib/nativeShell';
+// 2026-12-11 — Google Play: no upgrade / payment prompts inside the Android app.
 
 export function UpgradeModal({ isOpen, onClose, onConfirm }) {
   if (!isOpen) return null;
+  if (isAndroidApp()) {
+    return (
+      <div className="fixed inset-0 bg-slate-900/70 flex items-center justify-center z-50 p-4">
+        <div className="bg-white rounded-2xl max-w-sm w-full p-6 text-center">
+          <p className="text-lg font-bold text-slate-800 mb-4">呢個功能喺 app 暫時未開通</p>
+          <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg bg-slate-900 text-white font-bold">
+            關閉
+          </button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="fixed inset-0 bg-slate-900/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
       <div className="bg-white rounded-[2rem] p-8 max-w-md w-full shadow-2xl relative text-center">

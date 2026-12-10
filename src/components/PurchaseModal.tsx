@@ -36,9 +36,11 @@ const PAYMENT_SETTINGS_DOC = `artifacts/${appId}/platform/paymentSettings`;
 // this constant is shadowed by Firestore data.
 const PAYMENT_DEFAULTS = {
   paymeQrUrl: null, // No QR by default — couples will see a "尚未設定" placeholder
-  fpsBankName: 'HSBC 香港上海匯豐銀行',
-  fpsAccountName: 'Save The Day Limited',
-  fpsId: '168888888',
+  // 2026-12-11 — no placeholder bank details. The old sample FPS ID
+  // looked real, and a couple could have paid into it.
+  fpsBankName: '',
+  fpsAccountName: '',
+  fpsId: '',
   fpsQrUrl: null,
 };
 
@@ -120,6 +122,10 @@ export function PurchaseModal({ isOpen, onClose, ownerUid, onSuccess, lockedType
   const [fpsBankName, setFpsBankName] = useState(PAYMENT_DEFAULTS.fpsBankName);
   const [fpsAccountName, setFpsAccountName] = useState(PAYMENT_DEFAULTS.fpsAccountName);
   const [fpsId, setFpsId] = useState(PAYMENT_DEFAULTS.fpsId);
+  // 2026-12-11 — PayMe / FPS stay closed until an admin sets
+  // `paymentsOpen: true` in 收款設定. Closed by default, including
+  // while the settings doc is loading or fails to load.
+  const [paymentsOpen, setPaymentsOpen] = useState(false);
 
   // 2026-08-07 — Lazy-fetch the platform payment settings when the
   // modal opens. Cheap single doc read; if it fails (network,
@@ -140,6 +146,7 @@ export function PurchaseModal({ isOpen, onClose, ownerUid, onSuccess, lockedType
         if (typeof d.fpsBankName === 'string') setFpsBankName(d.fpsBankName);
         if (typeof d.fpsAccountName === 'string') setFpsAccountName(d.fpsAccountName);
         if (typeof d.fpsId === 'string') setFpsId(d.fpsId);
+        setPaymentsOpen(d.paymentsOpen === true);
       } catch {
         // Silent — defaults stay in place. Couples don't need an
         // error toast for a config-loading failure.
@@ -172,7 +179,7 @@ export function PurchaseModal({ isOpen, onClose, ownerUid, onSuccess, lockedType
   };
 
   const handleSubmitReceipt = async () => {
-    if (!method || method === 'stripe') return;
+    if (!paymentsOpen || !method || method === 'stripe') return;
     if (!screenshot) {
       setError('請上傳付款截圖');
       return;
@@ -223,7 +230,8 @@ export function PurchaseModal({ isOpen, onClose, ownerUid, onSuccess, lockedType
     return (
       <div className="fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center p-4">
         <div className="bg-white rounded-2xl max-w-sm w-full p-6 text-center">
-          <p className="text-lg font-bold text-slate-800 mb-4">請到 savetheday.io 購買</p>
+          {/* 2026-12-11 — Google Play: no pointer to an outside payment page. */}
+          <p className="text-lg font-bold text-slate-800 mb-4">呢個功能喺 app 暫時未開通</p>
           <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg bg-slate-900 text-white font-bold">
             關閉
           </button>
@@ -312,6 +320,15 @@ export function PurchaseModal({ isOpen, onClose, ownerUid, onSuccess, lockedType
                 </div>
               </div>
 
+              {!paymentsOpen && (
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-4 text-center">
+                  <p className="text-sm font-bold text-amber-800">PayMe / FPS 付款暫時未開放</p>
+                  <p className="text-xs text-amber-700 mt-1">開放後會喺呢度顯示付款方法，敬請期待。</p>
+                </div>
+              )}
+
+              {paymentsOpen && (
+              <>
               <div className="mb-4">
                 <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
                   揀付款方法
@@ -443,6 +460,9 @@ export function PurchaseModal({ isOpen, onClose, ownerUid, onSuccess, lockedType
                 </div>
               )}
 
+              </>
+              )}
+
               {error && (
                 <div className="bg-rose-50 border border-rose-200 rounded-lg p-3 flex items-start gap-2 mb-3">
                   <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0 mt-0.5" />
@@ -450,7 +470,7 @@ export function PurchaseModal({ isOpen, onClose, ownerUid, onSuccess, lockedType
                 </div>
               )}
 
-              {(method === 'payme' || method === 'fps') && (
+              {paymentsOpen && (method === 'payme' || method === 'fps') && (
                 <button
                   type="button"
                   onClick={handleSubmitReceipt}
