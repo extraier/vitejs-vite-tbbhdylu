@@ -1022,6 +1022,7 @@ export * from './ratings';
 // loading every /vendorImageViews row.
 export * from './vendorAnalytics';
 export * from './vendorStats';
+export { onStorageUsageWritten } from './storageUsageAlert';
 export * from './cron/archiveJob';
 
 function throwBootstrapDenial(reason: BootstrapDenial): never {

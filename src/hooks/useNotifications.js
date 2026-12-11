@@ -150,6 +150,17 @@ export const CATEGORY_META = {
     badgeClass: 'bg-pink-500',
     borderClass: 'border-pink-200',
   },
+  storage: {
+    icon: '💾',
+    color: 'rose',
+    label: '相簿空間',
+    pluralLabel: '相簿空間',
+    bgClass: 'from-rose-400 to-pink-500',
+    hoverBgClass: 'hover:bg-rose-50/50',
+    textClass: 'text-rose-600',
+    badgeClass: 'bg-rose-500',
+    borderClass: 'border-rose-200',
+  },
   system: {
     icon: 'ℹ️',
     color: 'gray',
@@ -479,6 +490,26 @@ export function helperAssignmentItems(docs, fallbackEventId) {
 // with `focusedTaskId` set to the taskId. App.jsx already has the
 // `focusedTaskId` state from P9 (it was added for the manual
 // guest fallback dropdown), so we reuse it.
+// Album storage at 80% / full — written by the storageUsageAlert
+// Cloud Function. Clicking opens the purchase prompt.
+export function storageAlertItems(docs) {
+  return docs.map((d) => ({
+    id: `storage-alert:${d.id}`,
+    category: 'storage',
+    actorRole: 'system',
+    actorName: 'Save The Day',
+    actorInitial: '💾',
+    title: d.title || (d.level === 100 ? '相簿空間已滿' : '相簿空間即將用完'),
+    preview: summarize(d.text, 80),
+    meta: { alertId: d.id, eventId: d.eventId || null, level: d.level || null },
+    href: { view: 'upgrade', eventId: d.eventId || null },
+    createdAt: toMillis(d.createdAt),
+    sourceKey: 'storage-alert',
+    readAt: d.readAt || null,
+    alertDocId: d.id,
+  }));
+}
+
 export function taskStatusItems(docs, fallbackEventId) {
   const STATUS_LABEL = {
     'todo': '待辦',
@@ -862,6 +893,7 @@ export function useNotifications({
           'bigday-assignment',
           'bigday-update',
           'task-status',
+          'storage-alert',
         ],
       ),
       fsLimit(TASKS_LIMIT),
@@ -895,6 +927,8 @@ export function useNotifications({
             ownerUid: data.ownerUid || null,
             authorName: data.authorName || null,
             text: data.text || '',
+            title: data.title || null,
+            level: data.level || null,
             createdAt: data.createdAt,
             readAt: data.readAt || null,
             // Source the cross-device unread state — Manus A10.
@@ -937,6 +971,9 @@ export function useNotifications({
     const taskStatusOnly = commentAlerts.filter(
       (a) => a.type === 'task-status',
     );
+    const storageOnly = commentAlerts.filter(
+      (a) => a.type === 'storage-alert',
+    );
     const items = [
       ...proposalItems(proposals || [], ownerUid),
       ...taskItems(tasks, ownerUid, eventId),
@@ -944,6 +981,7 @@ export function useNotifications({
       ...commentItems(commentOnly, ownerUid, eventId),
       ...helperAssignmentItems(assignmentOnly, eventId),
       ...taskStatusItems(taskStatusOnly, eventId),
+      ...storageAlertItems(storageOnly),
     ];
     items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     return items;

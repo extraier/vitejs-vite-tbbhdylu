@@ -67,7 +67,7 @@ import {
 } from './lib/config';
 import { parseGuestParams } from './lib/guestMode';
 import { GUEST_LINK_ERROR_MESSAGE, guestPortalLinkProblem } from './lib/guestPortalLink';
-import { uploadPhotoToNas } from './lib/uploadToNas';
+import { uploadPhotoToNas, STORAGE_QUOTA_EXCEEDED, STORAGE_FULL_MESSAGE } from './lib/uploadToNas';
 import { guestPhotoRejection } from './lib/guestPhotoFile';
 import { resolveGuestPhotoTarget } from './lib/guestPhotoTarget';
 import { recordTaskStatusUpdate } from './lib/taskUpdates';
@@ -994,6 +994,23 @@ export default function App() {
 
   // Modals
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+  // Storage alerts: the bell item dispatches 'std:open-upgrade', and the
+  // alert email links to /?upgrade=1. Both open the purchase prompt for
+  // the signed-in couple (never in guest mode).
+  useEffect(() => {
+    const openUpgrade = () => { if (!guest.isGuestMode) setShowUpgradeModal(true); };
+    window.addEventListener('std:open-upgrade', openUpgrade);
+    return () => window.removeEventListener('std:open-upgrade', openUpgrade);
+  }, [guest.isGuestMode]);
+  useEffect(() => {
+    if (guest.isGuestMode || !user || user.isAnonymous) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('upgrade') !== '1') return;
+    params.delete('upgrade');
+    const q = params.toString();
+    window.history.replaceState(null, '', `${window.location.pathname}${q ? `?${q}` : ''}${window.location.hash}`);
+    setShowUpgradeModal(true);
+  }, [guest.isGuestMode, user]);
   // 2026-07-30 — Phase 5's purchase modal lifted here so the
   // header UserMenu (and MyProfile) can open it from outside
   // EventsDashboard. State was previously local to EventsDashboard,
@@ -3971,6 +3988,13 @@ export default function App() {
       showToast('📸 相片已成功上載至大螢幕！');
     } catch (err) {
       console.error('Upload failed:', err);
+      if (err?.code === STORAGE_QUOTA_EXCEEDED) {
+        // Album full (server-side quota). Guests get the plain notice;
+        // the couple gets the purchase prompt.
+        if (guest.isGuestMode) showToast(`❌ ${STORAGE_FULL_MESSAGE}`);
+        else { showToast('❌ 相簿空間已滿'); setShowUpgradeModal(true); }
+        return;
+      }
       // 2026-07-23 — surface the most common cause with a
       // Chinese hint that matches the user's vocabulary.
       // "Missing or insufficient permissions" on the photo

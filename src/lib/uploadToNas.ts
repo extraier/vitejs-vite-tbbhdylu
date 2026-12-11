@@ -31,6 +31,11 @@
 //     reach the endpoint can mint upload grants" finding.)
 
 const NAS_UPLOAD_URL = import.meta.env.VITE_NAS_UPLOAD_URL || '';
+
+export const STORAGE_QUOTA_EXCEEDED = 'STORAGE_QUOTA_EXCEEDED';
+// Shown to guests. The storageUsageAlert Cloud Function emails and
+// bell-notifies the couple when an upload is refused as full.
+export const STORAGE_FULL_MESSAGE = '新人嘅相簿空間已滿，已通知新人。暫時未能上載相片。';
 // Token TTL is now server-controlled. Client sets the EXPIRES
 // value at request time but the server mints the actual signature,
 // so this number is informational on the wire (still forwarded
@@ -195,7 +200,19 @@ export function uploadPhotoToNas({
           } else if (xhr.status === 403) {
             reject(new Error('上載權限不足：你並非此活動的成員'));
           } else if (xhr.status === 413) {
-            reject(new Error('相片太大，請壓縮後再上載'));
+            // 413 is used for two cases: the file itself is too big,
+            // and the couple's album is full (code STORAGE_QUOTA_EXCEEDED).
+            let quotaFull = false;
+            try {
+              quotaFull = JSON.parse(xhr.responseText)?.code === STORAGE_QUOTA_EXCEEDED;
+            } catch { /* ignore */ }
+            if (quotaFull) {
+              const err = new Error(STORAGE_FULL_MESSAGE) as Error & { code?: string };
+              err.code = STORAGE_QUOTA_EXCEEDED;
+              reject(err);
+            } else {
+              reject(new Error('相片太大，請壓縮後再上載'));
+            }
           } else if (xhr.status === 415) {
             reject(new Error('相片格式不支援 (只接受 JPEG/PNG/WEBP/HEIC)'));
           } else if (xhr.status === 429) {

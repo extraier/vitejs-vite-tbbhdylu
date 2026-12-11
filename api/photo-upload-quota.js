@@ -154,6 +154,9 @@ async function reserveQuota({ db, appId, ownerUid, eventId, addBytes, limitBytes
       {
         usedBytes: current.usedBytes,
         reservedBytes: newReserved,
+        // Current entitlement limit, read by the storageUsageAlert
+        // Cloud Function to notify the couple at 80% / 100%.
+        limitBytes,
         updatedAt: FieldValue.serverTimestamp(),
       },
       { merge: true },
@@ -241,6 +244,25 @@ async function releaseQuota({ db, appId, ownerUid, eventId, addBytes }) {
   });
 }
 
+/**
+ * Record that an upload was turned away because the album is full.
+ * The storageUsageAlert Cloud Function sees `lastBlockedLimitBytes`
+ * equal to `limitBytes` and sends the couple the 100% alert.
+ * Best-effort: callers must not fail the response on error.
+ */
+async function recordQuotaBlocked({ db, appId, ownerUid, eventId, limitBytes }) {
+  if (!Number.isFinite(limitBytes) || limitBytes <= 0) return;
+  const ref = db.doc(privateUsagePath(appId, ownerUid, eventId));
+  await ref.set(
+    {
+      limitBytes,
+      lastBlockedLimitBytes: limitBytes,
+      lastBlockedAt: FieldValue.serverTimestamp(),
+    },
+    { merge: true },
+  );
+}
+
 // FieldValue is required by the helpers above (serverTimestamp,
 // increment). The proxy imports it from firebase-admin/firestore
 // and threads it through. We pull it in here so this module is
@@ -254,5 +276,6 @@ export {
   reserveQuota,
   finalizeQuota,
   releaseQuota,
+  recordQuotaBlocked,
   DEFAULT_QUOTA_DOC,
 };
