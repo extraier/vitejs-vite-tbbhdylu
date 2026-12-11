@@ -1250,20 +1250,23 @@ match /{path=**}/events/{eventId} {
             // are the assigned vendor (status / actualCost when they
             // finish work). Same as the old /tasks/ rule.
             allow update: if isOwnerOrAnyCoOwner(ownerUid)
+              // Vendor status update. The dashboard also writes
+              // statusUpdatedAt + statusNote (App.jsx
+              // handleUpdateAssignedTaskStatus); without them here every
+              // vendor status change was PERMISSION_DENIED. statusUpdatedBy*
+              // feed taskStatusTrigger / taskActivityAlert, so when they
+              // change they must name this vendor.
               || (isSignedIn()
                   && request.auth.uid == resource.data.assignedVendorUid
                   && request.resource.data.diff(resource.data).affectedKeys()
                        .hasOnly(['status', 'actualCost', 'completedAt', 'notes',
-                         // 2026-08-31 — Manus P11: vendor status
-                         // writes carry statusUpdatedByUid / role
-                         // so the taskStatusTrigger can identify
-                         // the actor + suppress the helper's
-                         // self-alert when the helper is the
-                         // vendor's assignee. Owner / co-owner
-                         // write the same fields via the
-                         // recordTaskStatusUpdate path.
+                         'statusUpdatedAt', 'statusNote',
                          'statusUpdatedByUid', 'statusUpdatedByRole',
-                         'isCompleted']))
+                         'isCompleted'])
+                  && (!request.resource.data.diff(resource.data).affectedKeys()
+                        .hasAny(['statusUpdatedByUid', 'statusUpdatedByRole'])
+                      || (request.resource.data.statusUpdatedByUid == request.auth.uid
+                          && request.resource.data.statusUpdatedByRole == 'vendor')))
               || (isSignedIn()
                   && request.auth.uid == resource.data.assignedHelperUid
                   && request.resource.data.diff(resource.data).affectedKeys()

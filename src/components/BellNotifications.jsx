@@ -322,7 +322,7 @@ export function BellNotifications({
       // mark-all-seen model still applies — there's no per-doc
       // readAt to set. Clicking those just navigates.
       if (
-        (item.category === 'comment' || item.category === 'storage') &&
+        (item.category === 'comment' || item.category === 'storage' || item.category === 'task-activity') &&
         !item.readAt &&
         item.alertDocId &&
         selfUid
@@ -380,6 +380,9 @@ export function BellNotifications({
           break;
         case 'storage':
           window.dispatchEvent(new CustomEvent('std:open-upgrade', { detail: item.meta }));
+          break;
+        case 'task-activity':
+          if (onOpenComment) onOpenComment(item.meta);
           break;
         default:
           break;
