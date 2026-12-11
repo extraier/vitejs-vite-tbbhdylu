@@ -21,6 +21,18 @@ import react from '@vitejs/plugin-react';
 // coverage grows.
 export default defineConfig({
   plugins: [react()],
+  resolve: {
+    // api/photo-upload.js imports '../functions/src/entitlementResolver.js'
+    // because Vercel compiles that .ts to .js beside it at deploy time
+    // (an extensionless or .ts specifier crashed the function with
+    // ERR_MODULE_NOT_FOUND). Point the test run at the .ts source.
+    alias: [
+      {
+        find: /^(.*\/functions\/src\/entitlementResolver)\.js$/,
+        replacement: '$1.ts',
+      },
+    ],
+  },
   test: {
     environment: 'jsdom',
     globals: true,
