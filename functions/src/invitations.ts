@@ -727,10 +727,10 @@ export const verifyShareToken = onCall(
       .collection('guestLinks');
     const prior = await links.where('guestId', '==', guestId).get();
     if (shareTokenReuse(
-      prior.docs.map((d) => ({ id: d.id, redeemedByUid: d.data().redeemedByUid })),
+      prior.docs.map((d) => ({ id: d.id, redeemedByUid: d.data().redeemedByUid, revoked: d.data().revoked })),
       authUid,
     ) === 'taken') {
-      throw new HttpsError('already-exists', 'This invitation was already redeemed on another device.');
+      throw new HttpsError('already-exists', 'This invitation has been opened on too many devices.');
     }
 
     const linkRef = links.doc(authUid);

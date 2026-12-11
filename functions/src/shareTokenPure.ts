@@ -1,17 +1,25 @@
 /**
- * Single-use check for verifyShareToken.
- * A guestId already redeemed by a different auth uid cannot be
- * redeemed again, even if that earlier link was later revoked.
+ * Device limit for verifyShareToken (email invitation link / QR).
+ *
+ * One invitation link may be opened on up to MAX_SHARE_TOKEN_DEVICES
+ * auth uids (phone camera, Gmail in-app browser, Safari, a partner's
+ * phone...). Each device gets its own guestLinks/{uid} doc. The same uid
+ * may always re-open. A revoked link for this guest blocks new devices.
  */
+export const MAX_SHARE_TOKEN_DEVICES = 10;
+
 export function shareTokenReuse(docs: Array<{
   id: string;
   redeemedByUid?: unknown;
-}>, authUid: string): 'taken' | null {
+  revoked?: unknown;
+}>, authUid: string, maxDevices: number = MAX_SHARE_TOKEN_DEVICES): 'taken' | null {
+  const others = new Set<string>();
   for (const doc of docs) {
     if (doc.id === authUid) continue;
+    if (doc.revoked === true) return 'taken';
     if (typeof doc.redeemedByUid === 'string' && doc.redeemedByUid.length > 0) {
-      return 'taken';
+      others.add(doc.redeemedByUid);
     }
   }
-  return null;
+  return others.size >= maxDevices ? 'taken' : null;
 }
