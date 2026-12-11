@@ -161,6 +161,17 @@ export const CATEGORY_META = {
     badgeClass: 'bg-rose-500',
     borderClass: 'border-rose-200',
   },
+  'task-activity': {
+    icon: '📋',
+    color: 'emerald',
+    label: '任務更新',
+    pluralLabel: '任務更新',
+    bgClass: 'from-emerald-400 to-teal-500',
+    hoverBgClass: 'hover:bg-emerald-50/50',
+    textClass: 'text-emerald-600',
+    badgeClass: 'bg-emerald-500',
+    borderClass: 'border-emerald-200',
+  },
   system: {
     icon: 'ℹ️',
     color: 'gray',
@@ -508,6 +519,34 @@ export function storageAlertItems(docs) {
     readAt: d.readAt || null,
     alertDocId: d.id,
   }));
+}
+
+// Couple-side alerts: the assigned vendor / helper changed a checklist
+// task's status or commented on it (taskActivityAlert Cloud Function).
+// Clicking opens the couple checklist at that task.
+export function taskActivityItems(docs, fallbackEventId) {
+  return docs.map((d) => {
+    const role = d.authorRole === 'helper' ? 'helper' : 'vendor';
+    const actorName = role === 'helper' ? '助手' : '商戶';
+    const resolvedEventId = d.eventId || fallbackEventId || null;
+    return {
+      id: `task-activity:${d.id}`,
+      category: 'task-activity',
+      actorRole: role,
+      actorName,
+      actorInitial: initialOf(actorName),
+      title: d.activity === 'comment'
+        ? `新留言：「${d.parentTitle || '任務'}」`
+        : `任務狀態更新：「${d.parentTitle || '任務'}」`,
+      preview: summarize(d.text, 80),
+      meta: { alertId: d.id, eventId: resolvedEventId, taskId: d.taskId || null },
+      href: { view: 'couple-checklist', eventId: resolvedEventId, taskId: d.taskId || null, source: 'task-activity' },
+      createdAt: toMillis(d.createdAt),
+      sourceKey: 'task-activity',
+      readAt: d.readAt || null,
+      alertDocId: d.id,
+    };
+  });
 }
 
 export function taskStatusItems(docs, fallbackEventId) {
@@ -894,6 +933,7 @@ export function useNotifications({
           'bigday-update',
           'task-status',
           'storage-alert',
+          'task-activity',
         ],
       ),
       fsLimit(TASKS_LIMIT),
@@ -929,6 +969,7 @@ export function useNotifications({
             text: data.text || '',
             title: data.title || null,
             level: data.level || null,
+            activity: data.activity || null,
             createdAt: data.createdAt,
             readAt: data.readAt || null,
             // Source the cross-device unread state — Manus A10.
@@ -974,6 +1015,9 @@ export function useNotifications({
     const storageOnly = commentAlerts.filter(
       (a) => a.type === 'storage-alert',
     );
+    const taskActivityOnly = commentAlerts.filter(
+      (a) => a.type === 'task-activity',
+    );
     const items = [
       ...proposalItems(proposals || [], ownerUid),
       ...taskItems(tasks, ownerUid, eventId),
@@ -982,6 +1026,7 @@ export function useNotifications({
       ...helperAssignmentItems(assignmentOnly, eventId),
       ...taskStatusItems(taskStatusOnly, eventId),
       ...storageAlertItems(storageOnly),
+      ...taskActivityItems(taskActivityOnly, eventId),
     ];
     items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     return items;

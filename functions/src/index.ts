@@ -1023,6 +1023,7 @@ export * from './ratings';
 export * from './vendorAnalytics';
 export * from './vendorStats';
 export { onStorageUsageWritten } from './storageUsageAlert';
+export { onTaskStatusForCouple, onTaskCommentForCouple } from './taskActivityAlert';
 export * from './cron/archiveJob';
 
 function throwBootstrapDenial(reason: BootstrapDenial): never {

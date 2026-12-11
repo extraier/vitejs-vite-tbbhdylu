@@ -225,6 +225,44 @@ describe.skipIf(skipEmulator)('vendor simulation — assigned vendor reads', () 
     }));
   });
 
+  it('accepts the exact status payload the vendor dashboard sends', async () => {
+    const db = dbFor(V2);
+    const task = doc(db, `${eventPath(OWNER_A, EVENT_A)}/tasks/task-v2`);
+    await assertSucceeds(setDoc(task, {
+      status: 'blocked',
+      statusUpdatedAt: Date.now(),
+      statusNote: '等緊場地回覆',
+      statusUpdatedByUid: V2,
+      statusUpdatedByRole: 'vendor',
+    }, { merge: true }));
+    await assertFails(setDoc(task, {
+      status: 'done',
+      statusUpdatedByUid: OWNER_A,
+      statusUpdatedByRole: 'vendor',
+    }, { merge: true }));
+    await assertFails(setDoc(task, {
+      status: 'done',
+      statusUpdatedByUid: V2,
+      statusUpdatedByRole: 'owner',
+    }, { merge: true }));
+  });
+
+  it('accepts the exact task-comment payload the vendor app sends', async () => {
+    const db = dbFor(V2);
+    await assertSucceeds(addDoc(collection(db, `${eventPath(OWNER_A, EVENT_A)}/tasks/task-v2/comments`), {
+      authorUid: V2,
+      authorName: 'v2@example.com',
+      authorRole: 'vendor',
+      text: '已確認交貨時間',
+      parentCommentId: null,
+      ownerUid: OWNER_A,
+      eventId: EVENT_A,
+      assignedVendorUid: V2,
+      assignedHelperUid: null,
+      createdAt: Date.now(),
+    }));
+  });
+
   it('still allows actualCost on an assigned task (broader than status and comment)', async () => {
     const db = dbFor(V2);
     await assertSucceeds(updateDoc(doc(db, `${eventPath(OWNER_A, EVENT_A)}/tasks/task-v2`), {
