@@ -2656,6 +2656,12 @@ match /{path=**}/events/{eventId} {
       allow update, delete: if false;
     }
 
+    // 2026-12-11 — getMyVendorStats 15-minute cache. Written and read
+    // only by the callable (Admin SDK); clients never touch it.
+    match /vendorStatsCache/{vendorUid} {
+      allow read, write: if false;
+    }
+
     // Mailgun inbound mail. Written only by the inboundEmail function
     // (Admin SDK). The admin support-mail screen reads these with the
     // admin claim. Clients cannot create, update, or delete.

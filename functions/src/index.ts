@@ -1021,6 +1021,7 @@ export * from './ratings';
 // total} counters so couples can browse the 商戶指南 without
 // loading every /vendorImageViews row.
 export * from './vendorAnalytics';
+export * from './vendorStats';
 export * from './cron/archiveJob';
 
 function throwBootstrapDenial(reason: BootstrapDenial): never {
