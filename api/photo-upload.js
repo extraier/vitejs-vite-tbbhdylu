@@ -70,7 +70,9 @@ import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 // handler is invoked from an environment without credentials).
 // The static import here is safe because both files reference
 // firebase-admin/firestore which is already pulled in above.
-import { resolveServerEntitlementLimit } from '../functions/src/entitlementResolver';
+// .js on purpose: Vercel compiles entitlementResolver.ts to .js beside it.
+// Extensionless or .ts crashed this function (ERR_MODULE_NOT_FOUND).
+import { resolveServerEntitlementLimit } from '../functions/src/entitlementResolver.js';
 import { reserveQuota, finalizeQuota, releaseQuota } from './photo-upload-quota.js';
 
 const NAS_UPLOAD_URL =
