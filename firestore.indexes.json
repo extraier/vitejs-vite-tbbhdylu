@@ -125,6 +125,20 @@
       ]
     },
     {
+      "collectionGroup": "favorites",
+      "fieldPath": "vendorId",
+      "indexes": [
+        {
+          "queryScope": "COLLECTION",
+          "order": "ASCENDING"
+        },
+        {
+          "queryScope": "COLLECTION_GROUP",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
       "collectionGroup": "rundown",
       "fieldPath": "assignedVendorUid",
       "indexes": [
