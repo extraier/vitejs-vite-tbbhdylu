@@ -54,6 +54,9 @@ export function AdminPaymentSettings({ user, isAdmin }) {
   const [fpsBankName, setFpsBankName] = useState('');
   const [fpsAccountName, setFpsAccountName] = useState('');
   const [fpsId, setFpsId] = useState('');
+  // 2026-12-11 — master switch. PurchaseModal and
+  // submitPaymentReceipt treat anything but `true` as closed.
+  const [paymentsOpen, setPaymentsOpen] = useState(false);
 
   // ---- UI state ----
   const [loading, setLoading] = useState(true);
@@ -81,6 +84,7 @@ export function AdminPaymentSettings({ user, isAdmin }) {
           setFpsBankName(data.fpsBankName || '');
           setFpsAccountName(data.fpsAccountName || '');
           setFpsId(data.fpsId || '');
+          setPaymentsOpen(data.paymentsOpen === true);
           setLastUpdated(data.updatedAt || null);
           setLastUpdatedBy(data.updatedBy || null);
         }
@@ -163,6 +167,7 @@ export function AdminPaymentSettings({ user, isAdmin }) {
         fpsBankName: fpsBankName.trim(),
         fpsAccountName: fpsAccountName.trim(),
         fpsId: fpsId.trim(),
+        paymentsOpen: paymentsOpen === true,
         updatedAt: serverTimestamp(),
         updatedBy: user.uid,
       }, { merge: true });
@@ -175,7 +180,7 @@ export function AdminPaymentSettings({ user, isAdmin }) {
     } finally {
       setSaving(false);
     }
-  }, [user?.uid, paymeQrUrl, fpsQrUrl, fpsBankName, fpsAccountName, fpsId]);
+  }, [user?.uid, paymeQrUrl, fpsQrUrl, fpsBankName, fpsAccountName, fpsId, paymentsOpen]);
 
   // ---- Admin gate ----
   if (!isAdmin) {
@@ -207,6 +212,25 @@ export function AdminPaymentSettings({ user, isAdmin }) {
         </div>
       ) : (
         <div className="space-y-6">
+          {/* ============ Open / closed ============ */}
+          <div className="bg-white rounded-2xl border border-slate-100 p-6 shadow-sm">
+            <label className="flex items-start gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={paymentsOpen}
+                onChange={(e) => setPaymentsOpen(e.target.checked)}
+                className="mt-1 w-4 h-4"
+              />
+              <span>
+                <span className="block text-sm font-bold text-slate-900">開放 PayMe / FPS 付款</span>
+                <span className="block text-xs text-slate-500 mt-0.5">
+                  未剔選時，新人只會見到「PayMe / FPS 付款暫時未開放」，亦唔可以提交付款證明。
+                  開放前請先填好下面嘅收款資料，然後按儲存。
+                </span>
+              </span>
+            </label>
+          </div>
+
           {/* ============ PayMe ============ */}
           <div className="bg-white rounded-2xl border border-slate-100 p-6 shadow-sm">
             <h2 className="text-lg font-bold text-slate-900 mb-1 flex items-center gap-2">

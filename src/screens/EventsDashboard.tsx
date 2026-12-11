@@ -10,6 +10,8 @@ import { NotOnboardedEmailModal } from '../components/modals/NotOnboardedEmailMo
 import { useUserProfile } from '../hooks/useUserProfile';
 import { UserMenu } from '../components/UserMenu';
 import { useState, useEffect, useRef } from 'react';
+import { isAndroidApp } from '../lib/nativeShell';
+// 2026-12-11 — Google Play: no upgrade / payment prompts inside the Android app.
 
 // 2026-07-21 — Three premium features unlockable via social proof
 // or payment:
@@ -128,7 +130,7 @@ export function EventsDashboard({
             <Crown className="w-4 h-4" />
             👑 Premium User · 解鎖咗所有功能
           </div>
-        ) : (
+        ) : isAndroidApp() ? null : (
           // 2026-07-30 — "升級 Premium" CTA in the lobby. Always
           // visible (not just when something is locked) so the user
           // has a direct path to "I want premium, I'll pay" without

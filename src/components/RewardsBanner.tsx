@@ -31,6 +31,8 @@
 
 import { Sparkles, Instagram, Users, Video, CreditCard, ExternalLink, Crown, Stamp } from 'lucide-react';
 import type { UnlockType } from '../screens/EventsDashboard';
+import { isAndroidApp } from '../lib/nativeShell';
+// 2026-12-11 — Google Play: no upgrade / payment prompts inside the Android app.
 
 const ALL_UNLOCKS: UnlockType[] = ['custom-template', 'storage-500mb', 'permanent-archive', 'watermark-removed'];
 
@@ -164,7 +166,7 @@ export function RewardsBanner({ unlocks, onUploadClick, onPayClick, onReferralCl
 
       {/* 2026-07-29 — three CTAs when referral is relevant, two otherwise */}
       {showReferral ? (
-        <div className="grid grid-cols-3 gap-2">
+        <div className={`grid ${isAndroidApp() ? 'grid-cols-2' : 'grid-cols-3'} gap-2`}>
           <button
             type="button"
             onClick={onUploadClick}
@@ -181,6 +183,7 @@ export function RewardsBanner({ unlocks, onUploadClick, onPayClick, onReferralCl
             <Users className="w-3.5 h-3.5" />
             推薦朋友
           </button>
+          {!isAndroidApp() && (
           <button
             type="button"
             onClick={onPayClick}
@@ -189,9 +192,10 @@ export function RewardsBanner({ unlocks, onUploadClick, onPayClick, onReferralCl
             <CreditCard className="w-3.5 h-3.5" />
             升級 Premium
           </button>
+          )}
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-2">
+        <div className={`grid ${isAndroidApp() ? 'grid-cols-1' : 'grid-cols-2'} gap-2`}>
           <button
             type="button"
             onClick={onUploadClick}
@@ -201,6 +205,7 @@ export function RewardsBanner({ unlocks, onUploadClick, onPayClick, onReferralCl
             分享解鎖
             <ExternalLink className="w-3 h-3 opacity-70" />
           </button>
+          {!isAndroidApp() && (
           <button
             type="button"
             onClick={onPayClick}
@@ -209,6 +214,7 @@ export function RewardsBanner({ unlocks, onUploadClick, onPayClick, onReferralCl
             <Crown className="w-4 h-4" />
             升級 Premium
           </button>
+          )}
         </div>
       )}
 

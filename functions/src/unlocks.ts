@@ -34,7 +34,7 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
-import { anyActivePremiumUnlock, mapStoredUnlock } from './entitlementResolver';
+import { anyActivePremiumUnlock, mapStoredUnlock, unlockIsActive } from './entitlementResolver';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -106,12 +106,30 @@ function unlockRef(uid: string, unlockId: string) {
  * (admin-grant) are intentionally owner-wide and still pass
  * eventId=null.
  */
+/**
+ * The id of the first unlock that still grants features (not
+ * revoked, not expired), or null. grantUnlock uses it so a revoked
+ * or expired unlock does not block a new grant.
+ */
+export function findActiveUnlockId(
+  docs: Array<{ id: string; data: Record<string, unknown> }>,
+  nowMs: number,
+): string | null {
+  const hit = docs.find((d) => unlockIsActive(mapStoredUnlock(d.data), nowMs));
+  return hit ? hit.id : null;
+}
+
 export async function grantUnlock(
   uid: string,
   unlockType: UnlockType,
   source: 'social-proof' | 'referral' | 'paid' | 'paid-stripe' | 'paid-payme' | 'paid-fps' | 'admin-grant',
   extras: {
-    price?: number;
+    price?: number | null;
+    // 2026-12-11 — set when the unlock is one of the four features
+    // granted by a Premium bundle receipt. The bundle's real price
+    // lives here; per-feature `price` stays null so the records add
+    // up to what the couple actually paid.
+    bundlePrice?: number | null;
     paymentId?: string;
     sourceUrl?: string;   // for social proof: the IG/FB post URL
     referredUid?: string; // for referral: the friend who signed up
@@ -133,11 +151,20 @@ export async function grantUnlock(
   // Firestore composite queries need the field present. For
   // legacy grants (eventId unset) we use a single-field query;
   // for new grants we add the eventId filter.
+  //
+  // 2026-12-11 — only an ACTIVE unlock counts. A revoked or expired
+  // unlock used to match here, so a couple who paid again after an
+  // admin revoke got nothing. Filter in memory (a handful of docs
+  // per user) with the same unlockIsActive rule the resolver uses.
   const existingSnap = extras.eventId
-    ? await existingQuery.where('eventId', '==', extras.eventId).limit(1).get()
-    : await existingQuery.limit(1).get();
-  if (!existingSnap.empty) {
-    return { unlockId: existingSnap.docs[0].id, alreadyGranted: true };
+    ? await existingQuery.where('eventId', '==', extras.eventId).get()
+    : await existingQuery.get();
+  const activeId = findActiveUnlockId(
+    existingSnap.docs.map((d) => ({ id: d.id, data: d.data() as Record<string, unknown> })),
+    Date.now(),
+  );
+  if (activeId) {
+    return { unlockId: activeId, alreadyGranted: true };
   }
 
   const unlockId = extras.eventId
@@ -152,6 +179,7 @@ export async function grantUnlock(
     // admin-grant unlocks.
     eventId: extras.eventId ?? null,
     price: extras.price ?? null,
+    bundlePrice: extras.bundlePrice ?? null,
     paymentId: extras.paymentId ?? null,
     sourceUrl: extras.sourceUrl ?? null,
     referredUid: extras.referredUid ?? null,
@@ -667,6 +695,15 @@ export function resolvePaymentOverride(input: {
   return input.adminOverride === true && input.callerIsAdmin === true;
 }
 
+/**
+ * PayMe / FPS are open only when an admin has explicitly set
+ * `paymentsOpen: true` in /platform/paymentSettings. A missing doc
+ * or missing field means closed.
+ */
+export function paymentsAreOpen(settings: Record<string, unknown> | undefined): boolean {
+  return settings?.paymentsOpen === true;
+}
+
 export const submitPaymentReceipt = onCall(
   { cors: true, region: 'us-central1' },
   async (req) => {
@@ -711,6 +748,21 @@ export const submitPaymentReceipt = onCall(
     }
     if (typeof amount !== 'number' || amount <= 0) {
       throw new HttpsError('invalid-argument', 'amount must be > 0.');
+    }
+
+    // 2026-12-11 — PayMe / FPS stay closed until an admin turns on
+    // `paymentsOpen` in /platform/paymentSettings (收款設定). The
+    // modal already hides the form; this stops a stale client or a
+    // direct call from filing a receipt nobody can be paid against.
+    // Admins can still file receipts (e.g. for manual fixes).
+    if (req.auth.token.admin !== true) {
+      const settingsSnap = await db
+        .collection('artifacts').doc(appId)
+        .collection('platform').doc('paymentSettings')
+        .get();
+      if (!paymentsAreOpen(settingsSnap.exists ? settingsSnap.data() : undefined)) {
+        throw new HttpsError('failed-precondition', 'PayMe / FPS 付款暫時未開放。');
+      }
     }
 
     let overrideAllowed = false;
@@ -823,10 +875,16 @@ export const adminVerifyPayment = onCall(
       // default-on photo watermark is a premium feature too; paying
       // for the bundle should give the same outcome as the
       // referral that previously promised "+500MB + 移除浮水印").
-      const unlockTypes: UnlockType[] =
-        receipt.unlockType === 'bundle' || receipt.unlockType === 'premium'
-          ? ['custom-template', 'storage-500mb', 'permanent-archive', 'watermark-removed']
-          : [receipt.unlockType as UnlockType];
+      const isBundle = receipt.unlockType === 'bundle' || receipt.unlockType === 'premium';
+      const unlockTypes: UnlockType[] = isBundle
+        ? ['custom-template', 'storage-500mb', 'permanent-archive', 'watermark-removed']
+        : [receipt.unlockType as UnlockType];
+      // 2026-12-11 — a bundle is paid once (HK$99), not as four
+      // single-SKU prices (49+29+39+29 = 146). Record the bundle
+      // price instead of per-feature prices.
+      const bundlePrice = isBundle
+        ? (typeof receipt.expectedAmount === 'number' ? receipt.expectedAmount : PREMIUM_BUNDLE_PRICE)
+        : null;
 
       for (const t of unlockTypes) {
         // 2026-08-20 — Manus P1.1 audit §4.1: bind the grant
@@ -836,7 +894,8 @@ export const adminVerifyPayment = onCall(
         // clean uploads on event B too. The receipt already
         // carries eventId (line 591 above).
         await grantUnlock(uid, t, `paid-${receipt.paymentMethod}` as any, {
-          price: UNLOCK_PRICING[t],
+          price: isBundle ? null : UNLOCK_PRICING[t],
+          bundlePrice,
           paymentId: receiptId,
           eventId: receipt.eventId || null,
         });

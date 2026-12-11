@@ -12,6 +12,8 @@ import {
   Image as ImageIcon,
 } from 'lucide-react';
 import { FREE_TIER_LIMIT_MB } from '../lib/config';
+import { isAndroidApp } from '../lib/nativeShell';
+// 2026-12-11 — Google Play: no upgrade / payment prompts inside the Android app.
 
 /**
  * PhotoDrop — 互動相片牆
@@ -149,7 +151,7 @@ export function PhotoDrop({
             <Camera className="w-7 h-7 text-rose-500" /> 互動相片牆 (Photo Drop)
           </h2>
           <p className="text-slate-500 text-sm mt-1">
-            統一收集賓客相片。升級 Premium 解鎖無限儲存空間。
+            統一收集賓客相片。{isAndroidApp() ? '' : '升級 Premium 解鎖無限儲存空間。'}
           </p>
         </div>
         <button
@@ -208,7 +210,7 @@ export function PhotoDrop({
             </div>
           )}
         </div>
-        {!isPremium && (
+        {!isPremium && !isAndroidApp() && (
           <button
             onClick={onUpgrade}
             className="flex-shrink-0 bg-amber-400 text-white font-bold px-5 py-2.5 rounded-xl hover:bg-amber-500 shadow-sm flex items-center gap-2"

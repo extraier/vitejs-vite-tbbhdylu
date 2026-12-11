@@ -23,6 +23,8 @@ import { useEffect, useRef, useState } from 'react';
 import { User, LogOut, Crown, ChevronDown } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useUserProfile } from '../hooks/useUserProfile';
+import { isAndroidApp } from '../lib/nativeShell';
+// 2026-12-11 — Google Play: no upgrade / payment prompts inside the Android app.
 
 const AVATAR_PALETTE = [
   'from-rose-400 to-amber-400',
@@ -159,7 +161,7 @@ export function UserMenu({ user, onOpenProfile, onUpgrade }) {
                   <Crown className="w-3 h-3" />
                   👑 Premium 會員
                 </span>
-              ) : (
+              ) : isAndroidApp() ? null : (
                 <button
                   type="button"
                   onClick={onUpgrade}
