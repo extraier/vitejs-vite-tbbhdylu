@@ -73,7 +73,7 @@ import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 // .js on purpose: Vercel compiles entitlementResolver.ts to .js beside it.
 // Extensionless or .ts crashed this function (ERR_MODULE_NOT_FOUND).
 import { resolveServerEntitlementLimit } from '../functions/src/entitlementResolver.js';
-import { reserveQuota, finalizeQuota, releaseQuota } from './photo-upload-quota.js';
+import { reserveQuota, finalizeQuota, releaseQuota, recordQuotaBlocked } from './photo-upload-quota.js';
 
 const NAS_UPLOAD_URL =
   process.env.NAS_UPLOAD_URL ||
@@ -515,6 +515,13 @@ async function _handler(req, res) {
           limitBytes: resErr.limitBytes,
           addBytes: resErr.addBytes,
         });
+        try {
+          await recordQuotaBlocked({ db: admin.db, appId: APP_ID, ownerUid, eventId, limitBytes });
+        } catch (markErr) {
+          log('quota-blocked-mark-failed', {
+            err: markErr && markErr.message ? markErr.message : String(markErr),
+          });
+        }
         res.status(413).json({
           error: `storage quota exceeded: currently ${usedMb} MB, this upload is ${addMb} MB, limit is ${limitMb} MB.`,
           code: 'STORAGE_QUOTA_EXCEEDED',

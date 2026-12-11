@@ -234,6 +234,14 @@ describe('uploadToNas', () => {
     await expect(p).rejects.toThrow(/相片太大/);
   });
 
+  test('413 with STORAGE_QUOTA_EXCEEDED says the album is full, not the photo', async () => {
+    const file = new File(['x'], 'a.jpg', { type: 'image/jpeg' });
+    const p = uploadPhotoToNas({ file, eventId: 'e1', guestId: 'g1', ownerUid: 'fakeOwnerUid12345678901234567890' });
+    const xhr = await waitForXhr();
+    xhr._respond(413, { error: 'storage quota exceeded', code: 'STORAGE_QUOTA_EXCEEDED' });
+    await expect(p).rejects.toMatchObject({ code: 'STORAGE_QUOTA_EXCEEDED', message: expect.stringMatching(/相簿空間已滿/) });
+  });
+
   test('rejects with friendly message on 415 (unsupported type)', async () => {
     const file = new File(['x'], 'a.jpg', { type: 'image/jpeg' });
     const p = uploadPhotoToNas({ file, eventId: 'e1', guestId: 'g1', ownerUid: 'fakeOwnerUid12345678901234567890' });
