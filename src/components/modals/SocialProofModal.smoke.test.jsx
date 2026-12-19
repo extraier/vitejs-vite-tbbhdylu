@@ -87,7 +87,7 @@ describe('SocialProofModal', () => {
   });
 
   it('renders two tabs and the submit form by default', () => {
-    render(<SocialProofModal isOpen={true} onClose={() => {}} ownerUid="u1" />);
+    render(<SocialProofModal isOpen={true} onClose={() => {}} ownerUid="u1" eventId="e1" />);
     expect(screen.getByText('提交')).toBeTruthy();
     expect(screen.getByText('進度')).toBeTruthy();
     expect(screen.getByText('社交分享解鎖')).toBeTruthy();
@@ -102,7 +102,7 @@ describe('SocialProofModal', () => {
   });
 
   it('submits form and shows success message', async () => {
-    render(<SocialProofModal isOpen={true} onClose={() => {}} ownerUid="u1" />);
+    render(<SocialProofModal isOpen={true} onClose={() => {}} ownerUid="u1" eventId="e1" />);
     const urlInput = screen.getByPlaceholderText(/instagram\.com\/p/);
     fireEvent.change(urlInput, {
       target: { value: 'https://www.instagram.com/p/Cxyz' },
@@ -113,6 +113,8 @@ describe('SocialProofModal', () => {
         unlockType: 'custom-template',
         postUrl: 'https://www.instagram.com/p/Cxyz',
         caption: undefined,
+        screenshotUrl: undefined,
+        eventId: 'e1',
       });
     });
     await waitFor(() => {
@@ -121,7 +123,7 @@ describe('SocialProofModal', () => {
   });
 
   it('switches unlock type and submits with that type', async () => {
-    render(<SocialProofModal isOpen={true} onClose={() => {}} ownerUid="u1" />);
+    render(<SocialProofModal isOpen={true} onClose={() => {}} ownerUid="u1" eventId="e1" />);
     fireEvent.click(screen.getByLabelText(/永久保存婚禮檔案/));
     fireEvent.change(screen.getByPlaceholderText(/instagram\.com\/p/), {
       target: { value: 'https://www.instagram.com/reel/abc' },
@@ -139,7 +141,7 @@ describe('SocialProofModal', () => {
       code: 'functions/invalid-argument',
       message: 'URL must be Instagram or Facebook.',
     });
-    render(<SocialProofModal isOpen={true} onClose={() => {}} ownerUid="u1" />);
+    render(<SocialProofModal isOpen={true} onClose={() => {}} ownerUid="u1" eventId="e1" />);
     fireEvent.change(screen.getByPlaceholderText(/instagram\.com\/p/), {
       target: { value: 'https://example.com/post' },
     });
@@ -150,7 +152,7 @@ describe('SocialProofModal', () => {
   });
 
   it('loads and displays history with status badges', async () => {
-    render(<SocialProofModal isOpen={true} onClose={() => {}} ownerUid="u1" />);
+    render(<SocialProofModal isOpen={true} onClose={() => {}} ownerUid="u1" eventId="e1" />);
     fireEvent.click(screen.getByText('進度'));
     await waitFor(() => {
       expect(mockList).toHaveBeenCalled();
@@ -166,7 +168,7 @@ describe('SocialProofModal', () => {
 
   it('shows empty state when history is empty', async () => {
     mockList.mockResolvedValueOnce({ data: { ok: true, rows: [] } });
-    render(<SocialProofModal isOpen={true} onClose={() => {}} ownerUid="u1" />);
+    render(<SocialProofModal isOpen={true} onClose={() => {}} ownerUid="u1" eventId="e1" />);
     fireEvent.click(screen.getByText('進度'));
     await waitFor(() => {
       expect(screen.getByText(/尚未提交任何社交證明/)).toBeTruthy();

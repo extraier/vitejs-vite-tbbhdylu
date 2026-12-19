@@ -17,7 +17,7 @@ const OPTIONS = [
 ];
 
 /** Couple setting: which look guests see when they open their link. */
-export function InvitationThemePicker({ currentUser, eventId, onToast }) {
+export function InvitationThemePicker({ currentUser, eventId, onToast, onRequestUnlock }) {
   const ownerUid = currentUser?.uid;
   const { data, loading, error } = useGuestExperience({ enabled: Boolean(ownerUid && eventId), ownerUid, eventId });
   const stored = data?.theme?.templateId || 'plain';
@@ -73,7 +73,7 @@ export function InvitationThemePicker({ currentUser, eventId, onToast }) {
         })}
       </div>
       {choice !== 'plain' && !loading && !error && (
-        <InvitationContentEditor ownerUid={ownerUid} eventId={eventId} experience={data} onToast={onToast} />
+        <InvitationContentEditor ownerUid={ownerUid} eventId={eventId} experience={data} onToast={onToast} onRequestUnlock={onRequestUnlock} />
       )}
     </section>
   );

@@ -38,6 +38,7 @@ export function EventSettingsModal({
   currentEvent,
   onToast,
   onSaveDate,
+  onRequestCustomInvitation,
 }) {
   if (!open) return null;
   return (
@@ -84,6 +85,7 @@ export function EventSettingsModal({
           currentUser={currentUser}
           eventId={currentEvent?.id}
           onToast={onToast}
+          onRequestUnlock={onRequestCustomInvitation ? () => onRequestCustomInvitation(currentEvent?.id) : undefined}
         />
 
         <InvitationThemePicker

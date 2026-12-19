@@ -51,6 +51,7 @@ import {
   buildBootstrapGuest,
 } from './guestExperience.pure';
 import { attachOwnGiftStatus } from './guestGifts.pure';
+import { hasCustomInvitation } from './entitlementResolver';
 
 const db = getFirestore();
 const APP_ID = 'savetheday-production';
@@ -254,6 +255,12 @@ async function requireCouple(req: { auth?: { uid: string } | undefined; data?: u
 // folder stays closed by storage rules). Nothing is shown to guests until saveInvitationContent.
 export const uploadInvitationMedia = onCall({ region: REGION, memory: '512MiB' }, async (req) => {
   const { uid, ownerUid, eventId, data } = await requireCouple(req);
+  // Own photos and music are part of the custom invitation unlock
+  // (HK$49, Premium, or one approved IG/FB post for this wedding).
+  // The three built-in styles and the story text stay free.
+  if (!(await hasCustomInvitation(ownerUid, eventId))) {
+    throw new HttpsError('permission-denied', 'custom invitation locked');
+  }
   const base64 = typeof data.base64 === 'string' ? data.base64 : '';
   const buffer = Buffer.from(base64, 'base64');
   const sniffed = sniffMedia(buffer);

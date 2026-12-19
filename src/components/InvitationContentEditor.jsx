@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ImagePlus, Music, Trash2, X } from 'lucide-react';
+import { ImagePlus, Lock, Music, Trash2, X } from 'lucide-react';
+import { useEventEntitlement } from '../hooks/useEventEntitlement';
 import {
   MAX_STORY_PHOTOS,
   mediaErrorText,
@@ -17,7 +18,15 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
  * background music. Files upload as soon as they are picked; guests see
  * nothing until 儲存.
  */
-export function InvitationContentEditor({ ownerUid, eventId, experience, onToast }) {
+export function InvitationContentEditor({ ownerUid, eventId, experience, onToast, onRequestUnlock }) {
+  // Own photos and music need the custom invitation unlock for this
+  // wedding (HK$49, Premium, or one approved IG/FB post). The story
+  // text stays free. A failed entitlement read (e.g. a co-owner) is
+  // left to the server, which refuses the upload if it is locked.
+  const entitlement = useEventEntitlement(eventId);
+  const [serverLocked, setServerLocked] = useState(false);
+  const locked = serverLocked
+    || (!entitlement.loading && !entitlement.error && !entitlement.features?.customInvitation);
   const saved = readContent(experience);
   const [draft, setDraft] = useState(saved);
   const [busy, setBusy] = useState('');
@@ -45,6 +54,7 @@ export function InvitationContentEditor({ ownerUid, eventId, experience, onToast
         urls.push(await uploadInvitationMedia({ ownerUid, eventId, base64 }));
       }
     } catch (err) {
+      if (/custom invitation locked/.test(String(err?.message || ''))) setServerLocked(true);
       setError(mediaErrorText(err));
     } finally {
       setBusy('');
@@ -92,6 +102,25 @@ export function InvitationContentEditor({ ownerUid, eventId, experience, onToast
 
   return (
     <div className="mt-4 space-y-5 rounded-xl border border-slate-200 bg-slate-50 p-4" data-testid="invitation-content-editor">
+      {locked && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3" data-testid="invitation-media-lock">
+          <p className="flex items-center gap-2 text-sm font-bold text-amber-900">
+            <Lock className="h-4 w-4" aria-hidden="true" /> 上載自己嘅封面相、相簿同音樂要先解鎖
+          </p>
+          <p className="mt-1 text-xs text-amber-800">
+            每場婚禮解鎖一次：IG/FB Story 標記 @savetheday.hk 免費解鎖，或者付費。喜帖款式同故事文字免費。
+          </p>
+          {onRequestUnlock && (
+            <button
+              type="button"
+              onClick={onRequestUnlock}
+              className="mt-2 min-h-[44px] rounded-full bg-rose-600 px-5 text-sm font-bold text-white hover:bg-rose-700"
+            >
+              解鎖呢場婚禮
+            </button>
+          )}
+        </div>
+      )}
       <div>
         <h4 className="text-sm font-bold text-slate-800">封面相</h4>
         <div className="mt-2 flex items-center gap-3">
@@ -100,11 +129,11 @@ export function InvitationContentEditor({ ownerUid, eventId, experience, onToast
           ) : (
             <span className="flex h-20 w-16 items-center justify-center rounded-lg border border-dashed border-slate-300 text-xs text-slate-500">未有</span>
           )}
-          <label className={fileBtn}>
+          {!locked && <label className={fileBtn}>
             <ImagePlus className="h-4 w-4" aria-hidden="true" />
             {draft.coverUrl ? '換相' : '揀相'}
             <input type="file" accept="image/*" className="sr-only" onChange={pickCover} disabled={Boolean(busy)} />
-          </label>
+          </label>}
           {draft.coverUrl && (
             <button type="button" onClick={() => update((d) => ({ ...d, coverUrl: null }))} className="text-sm font-bold text-rose-700 underline underline-offset-4">
               移除
@@ -157,7 +186,7 @@ export function InvitationContentEditor({ ownerUid, eventId, experience, onToast
             ))}
           </ul>
         )}
-        {draft.story.photos.length < MAX_STORY_PHOTOS && (
+        {!locked && draft.story.photos.length < MAX_STORY_PHOTOS && (
           <label className={`${fileBtn} mt-2`}>
             <ImagePlus className="h-4 w-4" aria-hidden="true" />
             加相（可以揀幾張）
@@ -185,7 +214,7 @@ export function InvitationContentEditor({ ownerUid, eventId, experience, onToast
               <Trash2 className="h-4 w-4" aria-hidden="true" /> 移除音樂
             </button>
           </div>
-        ) : (
+        ) : locked ? null : (
           <label className={`${fileBtn} mt-2`}>
             <Music className="h-4 w-4" aria-hidden="true" />
             揀音樂檔

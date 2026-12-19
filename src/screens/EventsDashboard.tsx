@@ -293,6 +293,7 @@ export function EventsDashboard({
         isOpen={socialProofModalOpen}
         onClose={() => setSocialProofModalOpen(false)}
         ownerUid={user?.uid || ''}
+        events={events.filter((ev) => !ev.ownerUid || ev.ownerUid === user?.uid)}
       />
 
       {/* 2026-07-31 — Per-card rename modal. Self-contained: opens

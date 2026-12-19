@@ -83,5 +83,6 @@ export function mediaErrorText(err) {
   if (msg === 'not-audio') return '音樂請用 MP3 或者 M4A 檔。';
   if (msg === 'too-large' || /too large/.test(msg)) return '檔案太大：相片會自動縮細，音樂要細過 6 MB。';
   if (/unsupported file type/.test(msg)) return '唔支援呢種檔案。';
+  if (/custom invitation locked/.test(msg)) return '上載自己嘅相同音樂要先解鎖呢場婚禮。';
   return '上載唔到，請檢查網絡再試。';
 }

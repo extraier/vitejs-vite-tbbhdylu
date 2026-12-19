@@ -19,7 +19,7 @@ type Call = { run: (req: unknown) => Promise<Record<string, unknown>> };
 
 describe.skipIf(!RUN)('RSVP on the Firestore emulator', () => {
   let db: Firestore;
-  let fns: Record<'respondToRsvp' | 'saveRsvpSettings' | 'getGuestPortalBootstrap' | 'saveInvitationTheme' | 'saveInvitationContent', Call>;
+  let fns: Record<'respondToRsvp' | 'saveRsvpSettings' | 'getGuestPortalBootstrap' | 'saveInvitationTheme' | 'saveInvitationContent' | 'uploadInvitationMedia', Call>;
 
   const call = (name: keyof typeof fns, uid: string, data: Record<string, unknown> = {}) =>
     fns[name].run({ auth: { uid }, data: { ownerUid, eventId, ...data } });
@@ -144,6 +144,17 @@ describe.skipIf(!RUN)('RSVP on the Firestore emulator', () => {
     expect(draft?.story?.photos).toEqual([media('p1.jpg')]);
     await expect(call('saveInvitationContent', 'phone-a', { content: { story: { text: 'x' } } }))
       .rejects.toMatchObject({ code: 'permission-denied' });
+  }, 60_000);
+
+  it('locks own photos and music until this wedding is unlocked', async () => {
+    const upload = () => call('uploadInvitationMedia', 'partner', { base64: Buffer.from('not media').toString('base64') });
+    await expect(upload()).rejects.toMatchObject({ code: 'permission-denied' });
+    // An approved IG post for another wedding does not count.
+    await db.doc(`${base}/unlocks/ct-other`).set({ type: 'custom-template', source: 'social-proof', eventId: 'other-event', grantedAt: Date.now(), expiresAt: null });
+    await expect(upload()).rejects.toMatchObject({ code: 'permission-denied' });
+    // One for this wedding passes the lock; the bytes are then refused as not media.
+    await db.doc(`${base}/unlocks/ct-this`).set({ type: 'custom-template', source: 'social-proof', eventId, grantedAt: Date.now(), expiresAt: null });
+    await expect(upload()).rejects.toMatchObject({ code: 'invalid-argument' });
   }, 60_000);
 
   it('refuses a caller without a guest link, including the owner in preview', async () => {

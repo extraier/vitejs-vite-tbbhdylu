@@ -21,7 +21,7 @@
 // Styling mirrors ReferralModal / the existing modal family.
 
 import { useEffect, useRef, useState } from 'react';
-import { X, Send, Check, Clock, RefreshCw, Instagram, AlertCircle, Upload, Image as ImageIcon } from 'lucide-react';
+import { X, Send, Check, Clock, RefreshCw, Instagram, AlertCircle, Upload } from 'lucide-react';
 import { httpsCallable } from 'firebase/functions';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { functions, storage } from '../../lib/firebase';
@@ -37,6 +37,11 @@ interface SocialProofModalProps {
   isOpen: boolean;
   onClose: () => void;
   ownerUid: string;
+  /** Wedding the unlock is for. When set, the form skips the picker. */
+  eventId?: string | null;
+  /** The owner's weddings, for the picker when eventId is not set. */
+  events?: Array<{ id: string; name?: string }>;
+  initialType?: Exclude<UnlockType, 'storage-500mb'>;
 }
 
 type Tab = 'submit' | 'history';
@@ -77,7 +82,18 @@ const ALLOWED_UNLOCK_TYPES: { id: Exclude<UnlockType, 'storage-500mb'>; label: s
   },
 ];
 
-export function SocialProofModal({ isOpen, onClose, ownerUid }: SocialProofModalProps) {
+export function SocialProofModal({ isOpen, onClose, ownerUid, eventId = null, events = [], initialType }: SocialProofModalProps) {
+  // Each approved post unlocks one wedding, so the proof carries the
+  // wedding it is for. A single wedding is picked for the couple.
+  const [selectedEventId, setSelectedEventId] = useState<string>(
+    eventId || (events.length === 1 ? events[0].id : ''),
+  );
+  useEffect(() => {
+    if (!isOpen) return;
+    setSelectedEventId(eventId || (events.length === 1 ? events[0].id : ''));
+    if (initialType) setUnlockType(initialType);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, eventId]);
   const [tab, setTab] = useState<Tab>('submit');
 
   // Submit form state
@@ -176,7 +192,7 @@ export function SocialProofModal({ isOpen, onClose, ownerUid }: SocialProofModal
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!postUrl.trim()) return;
+    if (!postUrl.trim() || !selectedEventId) return;
     setSubmitting(true);
     setSubmitResult(null);
     try {
@@ -205,7 +221,7 @@ export function SocialProofModal({ isOpen, onClose, ownerUid }: SocialProofModal
       }
 
       const fn = httpsCallable<
-        { unlockType: string; postUrl: string; caption?: string; screenshotUrl?: string },
+        { unlockType: string; postUrl: string; caption?: string; screenshotUrl?: string; eventId: string },
         { proofId: string; estimatedReviewTime: string }
       >(functions, 'submitSocialProof');
       const res = await fn({
@@ -213,6 +229,7 @@ export function SocialProofModal({ isOpen, onClose, ownerUid }: SocialProofModal
         postUrl: postUrl.trim(),
         caption: caption.trim() || undefined,
         screenshotUrl: screenshotUrl || undefined,
+        eventId: selectedEventId,
       });
       setSubmitResult({
         kind: 'success',
@@ -297,8 +314,32 @@ export function SocialProofModal({ isOpen, onClose, ownerUid }: SocialProofModal
             <form onSubmit={submit}>
               <p className="text-sm text-slate-600 mb-4">
                 用 IG/FB Story 或 Post 標記 <span className="font-bold">@savetheday.hk</span>
-                ，然後貼上連結俾我哋人手核實。核實後自動解鎖。
+                ，然後貼上連結俾我哋人手核實。核實後解鎖一場婚禮。
               </p>
+
+              {!eventId && events.length > 1 && (
+                <>
+                  <label htmlFor="social-proof-event" className="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1.5">
+                    解鎖邊場婚禮？ <span className="text-rose-500">*</span>
+                  </label>
+                  <select
+                    id="social-proof-event"
+                    required
+                    value={selectedEventId}
+                    onChange={(e) => setSelectedEventId(e.target.value)}
+                    disabled={submitting}
+                    className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg mb-4 bg-white"
+                  >
+                    <option value="">揀一場婚禮</option>
+                    {events.map((ev) => (
+                      <option key={ev.id} value={ev.id}>{ev.name || '未命名婚禮'}</option>
+                    ))}
+                  </select>
+                </>
+              )}
+              {!eventId && events.length === 0 && (
+                <p className="text-sm text-amber-700 bg-amber-50 rounded-lg p-3 mb-4">先開一場婚禮，再提交解鎖。</p>
+              )}
 
               <label className="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1.5">
                 想解鎖咩功能？
@@ -402,7 +443,7 @@ export function SocialProofModal({ isOpen, onClose, ownerUid }: SocialProofModal
 
               <button
                 type="submit"
-                disabled={submitting || !postUrl.trim()}
+                disabled={submitting || !postUrl.trim() || !selectedEventId}
                 className="w-full bg-rose-600 text-white font-bold py-2.5 rounded-xl hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 {submitting

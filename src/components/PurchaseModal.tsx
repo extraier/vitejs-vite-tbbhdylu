@@ -89,6 +89,8 @@ interface PurchaseModalProps {
   // and the default `choice` falls through to 'premium' which is
   // what every existing call site wants anyway.
   lockedTypes?: UnlockType[];
+  /** Offer the free route: an IG/FB post that unlocks this wedding. */
+  onSocialProof?: () => void;
 }
 
 async function uploadPaymentReceiptHelper(
@@ -102,7 +104,7 @@ async function uploadPaymentReceiptHelper(
   return await getDownloadURL(storageRef);
 }
 
-export function PurchaseModal({ isOpen, onClose, ownerUid, onSuccess, lockedTypes = [], eventId }: PurchaseModalProps) {
+export function PurchaseModal({ isOpen, onClose, ownerUid, onSuccess, lockedTypes = [], eventId, onSocialProof }: PurchaseModalProps) {
   const [choice, setChoice] = useState<UnlockChoice>(
     lockedTypes.length === 3 ? 'premium' : (lockedTypes[0] ?? 'premium'),
   );
@@ -228,7 +230,7 @@ export function PurchaseModal({ isOpen, onClose, ownerUid, onSuccess, lockedType
 
   if (isAndroidApp()) {
     return (
-      <div className="fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center p-4">
+      <div className="fixed inset-0 bg-slate-900/70 z-[60] flex items-center justify-center p-4">
         <div className="bg-white rounded-2xl max-w-sm w-full p-6 text-center">
           {/* 2026-12-11 — Google Play: no pointer to an outside payment page. */}
           <p className="text-lg font-bold text-slate-800 mb-4">呢個功能喺 app 暫時未開通</p>
@@ -242,7 +244,7 @@ export function PurchaseModal({ isOpen, onClose, ownerUid, onSuccess, lockedType
 
   return (
     <div
-      className="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-[60] flex items-center justify-center p-4"
       onClick={(e) => e.target === e.currentTarget && !submitting && onClose()}
     >
       <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl">
@@ -316,6 +318,19 @@ export function PurchaseModal({ isOpen, onClose, ownerUid, onSuccess, lockedType
                         </button>
                       ))}
                     </>
+                  )}
+                  {onSocialProof && lockedTypes.includes('custom-template') && (
+                    <button
+                      type="button"
+                      onClick={onSocialProof}
+                      className="w-full mt-2 text-left px-3 py-2.5 rounded-lg border-2 border-dashed border-rose-300 bg-white hover:bg-rose-50 flex items-center justify-between"
+                    >
+                      <span className="text-sm font-bold text-slate-800">
+                        📸 免費：IG/FB Story 標記 @savetheday.hk
+                        <span className="block text-xs font-normal text-slate-500">核實後解鎖呢場婚禮</span>
+                      </span>
+                      <span className="text-base font-black text-emerald-600">$0</span>
+                    </button>
                   )}
                 </div>
               </div>

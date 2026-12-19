@@ -429,6 +429,20 @@ async function resolveEntitlement(
 }
 
 /**
+ * True when the owner has the custom-invitation unlock for this event
+ * (paid, admin grant, or an approved IG/FB post for this wedding).
+ */
+export async function hasCustomInvitation(ownerUid: string, eventId: string): Promise<boolean> {
+  const unlocksSnap = await unlocksCol(ownerUid).get();
+  const unlocks = unlocksSnap.docs.map((d) => {
+    const mapped = mapStoredUnlock(d.data() as Record<string, unknown>);
+    if (!mapped.type) mapped.type = d.id;
+    return mapped;
+  });
+  return computeEntitlement(ownerUid, eventId, unlocks).features.customInvitation;
+}
+
+/**
  * getEventEntitlement — callable.
  *
  * Auth: the caller must be the owner of the event (or an

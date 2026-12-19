@@ -189,6 +189,7 @@ import { TabNav } from './components/TabNav';
 import { JoinAsVendorCTA } from './components/JoinAsVendorCTA';
 import { UpgradeModal } from './components/modals/UpgradeModal';
 import { PurchaseModal } from './components/PurchaseModal';
+import { SocialProofModal } from './components/modals/SocialProofModal';
 import { UserMenu } from './components/UserMenu';
 import { ProjectHeader } from './components/ProjectHeader';
 import { EventRenameModal } from './components/modals/EventRenameModal';
@@ -1031,6 +1032,15 @@ export default function App() {
   // modal renders the SKU picker for just that item. Cleared
   // in onClose so a re-open starts fresh.
   const [purchaseLockedTypes, setPurchaseLockedTypes] = useState([]);
+  // Wedding a purchase or IG unlock is for when it is not the open
+  // one (e.g. wedding settings opened from the dashboard).
+  const [purchaseEventId, setPurchaseEventId] = useState(null);
+  const [socialProofEventId, setSocialProofEventId] = useState(null);
+  const requestCustomInvitation = (eventId) => {
+    setPurchaseEventId(eventId || null);
+    setPurchaseLockedTypes(['custom-template']);
+    setPurchaseModalOpen(true);
+  };
   // 2026-07-31 — change/set-password modal. MyProfile decides 'change' vs
   // 'set' based on hasPasswordProvider() and passes the mode in.
   const [changePasswordModalOpen, setChangePasswordModalOpen] = useState(false);
@@ -6096,12 +6106,19 @@ export default function App() {
         onClose={() => {
           setPurchaseModalOpen(false);
           setPurchaseLockedTypes([]);
+          setPurchaseEventId(null);
+        }}
+        onSocialProof={() => {
+          setSocialProofEventId(purchaseEventId || currentEvent?.id || null);
+          setPurchaseModalOpen(false);
+          setPurchaseLockedTypes([]);
+          setPurchaseEventId(null);
         }}
         ownerUid={user?.uid || ''}
         // 2026-08-19 — Manus P1.1: pass the selected event id
         // so the receipt carries it; the modal's submit button
         // is disabled when this is null (no event selected).
-        eventId={currentEvent?.id || null}
+        eventId={purchaseEventId || currentEvent?.id || null}
         // 2026-08-23 — Manus P4.1: pass the caller-supplied SKU
         // filter. Default to [] (modal renders the full Premium
         // bundle picker); when set to e.g. ['custom-template'],
@@ -6162,6 +6179,7 @@ export default function App() {
             currentEvent={eventSettingsTarget}
             onToast={showToast}
             onSaveDate={handleSaveEventDate}
+            onRequestCustomInvitation={requestCustomInvitation}
             onClose={() => {
               setEventSettingsTarget(null);
               if (openedFromTab) {
@@ -6171,6 +6189,16 @@ export default function App() {
           />
         );
       })()}
+      {/* Free route to the custom invitation: one approved IG/FB post
+          unlocks the wedding it was sent for. Mounted after the
+          settings modal so it sits on top. */}
+      <SocialProofModal
+        isOpen={Boolean(socialProofEventId)}
+        onClose={() => setSocialProofEventId(null)}
+        ownerUid={user?.uid || ''}
+        eventId={socialProofEventId}
+        initialType="custom-template"
+      />
       <PaymentModal
         isOpen={showPaymentModal}
         onClose={() => setShowPaymentModal(false)}
@@ -6331,10 +6359,7 @@ export default function App() {
             // type(s) so the modal's SKU picker shows the exact
             // item the locked background would unlock, then
             // refreshes entitlement on success.
-            onRequestPremium={() => {
-              setPurchaseLockedTypes(['custom-template']);
-              setPurchaseModalOpen(true);
-            }}
+            onRequestPremium={() => requestCustomInvitation(currentEvent?.id)}
             onClose={() => setShowInvitationEditor(false)}
           />
         </LazyScreen>
