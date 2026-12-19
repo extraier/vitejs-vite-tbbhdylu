@@ -179,6 +179,8 @@ import { WeddingDay } from './screens/WeddingDay';
 import { ChatRoom } from './screens/ChatRoom';
 import { Inbox } from './screens/Inbox';
 import { PersonalGuestPortal } from './screens/PersonalGuestPortal';
+import { CakeCardPlanner } from './components/budget/CakeCardPlanner';
+import { CAKE_CARD_TASK_ID, MAX_QTY_PER_GUEST, taskFieldsFor } from './lib/cakeCardPlan';
 import { readContent as readInvitationContent } from './lib/invitationMedia';
 // 2026-08-13 — InvitationEditor, RedPacketManager already converted
 // to lazy() above.
@@ -3249,6 +3251,45 @@ export default function App() {
     showToast('✅ 任務已更新');
   };
 
+  // 餅卡: one budget line per wedding (fixed task id, so saving again
+  // updates it) and a card count on each guest household.
+  const handleSaveCakePlan = async (plan) => {
+    if (!user || !currentEvent?.id) return;
+    const ref = doc(db, 'artifacts', appId, 'users', dataOwnerUid, 'events', currentEvent.id, 'tasks', CAKE_CARD_TASK_ID);
+    const exists = eventTasks.some((t) => t.id === CAKE_CARD_TASK_ID);
+    const fields = taskFieldsFor(plan, { eventId: currentEvent.id, eventName: currentEvent?.name, eventDate: currentEvent?.date });
+    await setDoc(ref, exists ? fields : { ...fields, isCompleted: false }, { merge: true });
+    showToast(exists ? '✅ 餅卡預算已更新' : '✅ 餅卡已存入預算');
+  };
+
+  const handleSetCakeQty = async (guestId, qty) => {
+    if (!user || !currentEvent?.id) return;
+    const n = Math.max(0, Math.min(MAX_QTY_PER_GUEST, Math.trunc(qty) || 0));
+    try {
+      await updateDoc(doc(db, 'artifacts', appId, 'users', dataOwnerUid, 'events', currentEvent.id, 'guests', guestId), { cakeCardQty: n });
+    } catch (err) {
+      showToast('❌ 未能更新餅卡數量：' + (err?.message || '未知錯誤'));
+    }
+  };
+
+  const handleSetAllCakeQty = async (qty) => {
+    if (!user || !currentEvent?.id) return;
+    const ids = eventGuests.map((g) => g.id);
+    try {
+      for (let i = 0; i < ids.length; i += 450) {
+        const batch = writeBatch(db);
+        ids.slice(i, i + 450).forEach((id) => batch.update(
+          doc(db, 'artifacts', appId, 'users', dataOwnerUid, 'events', currentEvent.id, 'guests', id),
+          { cakeCardQty: qty },
+        ));
+        await batch.commit();
+      }
+      showToast(qty > 0 ? `✅ ${ids.length} 戶每戶一張餅卡` : '已清除所有餅卡分配');
+    } catch (err) {
+      showToast('❌ 未能更新：' + (err?.message || '未知錯誤'));
+    }
+  };
+
   // 2026-07-27 — Migrated to event-scoped path.
   const handleDeleteTask = async (task) => {
     if (!user || !currentEvent?.id) return;
@@ -5292,6 +5333,18 @@ export default function App() {
                   setCurrentView('couple-checklist');
                 }}
               />
+            )}
+            {userRole === 'owner' && currentEvent && currentView === 'couple-budget' && (
+              <div className="max-w-5xl mx-auto">
+                <CakeCardPlanner
+                  guests={eventGuests}
+                  task={eventTasks.find((t) => t.id === CAKE_CARD_TASK_ID) || null}
+                  canEdit={userRole === 'owner'}
+                  onSavePlan={handleSaveCakePlan}
+                  onSetQty={handleSetCakeQty}
+                  onSetAllQty={handleSetAllCakeQty}
+                />
+              </div>
             )}
 
             {userRole === 'owner' && currentView === 'discover-vendors' && (
